@@ -1,9 +1,7 @@
 node_modules
-npm-debug.log*
-.git
-.gitignore
-.env
+dist
 coverage
-tests
-README.md
-
+.git
+.env
+.env.*
+npm-debug.log*

@@ -1,10 +1,10 @@
 # Qaryati Backend
 
-Qaryati is an API-centric platform for organizing reliable, structured information about Palestinian villages. This repository contains the Node.js modular-monolith backend.
+Qaryati is an API-centric platform for organizing reliable, structured information about Palestinian villages. This repository contains the TypeScript layered backend.
 
 ## Technology
 
-- Node.js and Express
+- Node.js, TypeScript, and Express
 - PostgreSQL and Sequelize
 - Docker Compose
 - Jest and Supertest
@@ -109,8 +109,10 @@ Do not run integration tests against the shared database. Integration tests must
 
 | Command | Purpose |
 | --- | --- |
-| `npm run dev` | Start the API with Node watch mode |
-| `npm start` | Start the API normally |
+| `npm run dev` | Start the TypeScript API in watch mode |
+| `npm run build` | Type-check and compile `src` into `dist` |
+| `npm start` | Start the compiled production API |
+| `npm run start:dev` | Start TypeScript once without watch mode |
 | `npm test` | Run tests once |
 | `npm run test:watch` | Run tests in watch mode |
 | `npm run test:coverage` | Generate coverage |
@@ -167,9 +169,26 @@ Example response:
 
 ## Architecture
 
-The backend is a modular monolith. Business capabilities should be created under `src/modules/<module-name>` and should expose a small public interface. Shared middleware, errors, and utilities belong under `src/middleware` and `src/shared`; business rules do not.
+The backend uses Layered Architecture across the whole application. Files are grouped by technical responsibility:
 
-`src/app.js` builds and exports the Express application. `src/server.js` owns database startup, the listening socket, and graceful shutdown. Tests import `app.js`, so they never start a real server.
+```text
+src/
+├── config/
+├── interfaces/
+├── middleware/
+├── models/
+├── repositories/
+├── services/
+├── controllers/
+├── routes/
+├── validators/
+├── errors/
+├── utils/
+├── app.ts
+└── server.ts
+```
+
+`src/app.ts` builds and exports the Express application. `src/server.ts` owns database startup, the listening socket, and graceful shutdown. Tests import `app.ts`, so they never start a real server.
 
 Database schema changes must use migrations. Do not use Sequelize `sync()` and do not edit another module's tables without coordinating with its owner.
 
@@ -179,17 +198,15 @@ Every business request follows this dependency direction:
 Routes -> Controller -> Service -> Repository -> Sequelize Model / PostgreSQL
 ```
 
-Detailed layer rules and the required module layout are documented in `src/modules/README.md`.
-
 Controllers return successful responses through the shared `sendSuccess` helper. Services throw shared application errors with stable codes, and the global error handler serializes them consistently. Routes never call Sequelize models directly.
 
 ## Adding request validation
 
-Create a Zod schema with `body`, `params`, and `query` keys, then apply the shared `validate(schema)` middleware before the controller. Validated values are available as `req.validated`.
+Create a Zod schema with `body`, `params`, and `query` keys under `src/validators`, then apply the shared `validateRequest(schema)` middleware before the controller. Validated values are available as `req.validated`.
 
 ## Team workflow
 
 1. Create a focused feature branch.
-2. Keep changes inside the module you own whenever possible.
+2. Put each change in its matching layer and use clear feature-based filenames, such as `population.service.ts` and `population.routes.ts`.
 3. Include migrations and tests with schema or behavior changes.
 4. Open a pull request; do not commit secrets or local `.env` files.

@@ -1,6 +1,6 @@
 const {
   VillageNameService,
-} = require('../src/modules/villages/village-name.service');
+} = require('../src/services/village-name.service');
 
 const villageId = '11111111-1111-4111-8111-111111111111';
 const nameId = '33333333-3333-4333-8333-333333333333';
@@ -152,4 +152,3 @@ describe('VillageNameService', () => {
     expect(repository.deleteName).toHaveBeenCalledWith(entity, { transaction });
   });
 });
-

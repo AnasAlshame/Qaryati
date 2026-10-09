@@ -8,11 +8,11 @@ jest.mock('../src/config/database', () => ({
 }));
 
 const express = require('express');
-const { validate } = require('../src/middleware/validate');
+const { validateRequest } = require('../src/middleware/validate-request');
 const { errorHandler } = require('../src/middleware/error-handler');
-const { asyncHandler } = require('../src/shared/utils/async-handler');
-const { sendSuccess } = require('../src/shared/responses/api-response');
-const { NotFoundError } = require('../src/shared/errors/app-error');
+const { asyncHandler } = require('../src/utils/async-handler');
+const { sendSuccess } = require('../src/utils/api-response');
+const { NotFoundError } = require('../src/errors/app-error');
 
 describe('shared API infrastructure', () => {
   it('returns the standard success shape with optional metadata', async () => {
@@ -36,7 +36,7 @@ describe('shared API infrastructure', () => {
     app.use(express.json());
     app.post(
       '/items',
-      validate(
+      validateRequest(
         z.object({
           body: z.object({ name: z.string().min(1) }),
           params: z.object({}),

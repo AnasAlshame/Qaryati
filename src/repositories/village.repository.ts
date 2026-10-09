@@ -1,0 +1,248 @@
+import {
+  col,
+  fn,
+  Includeable,
+  literal,
+  Op,
+  Order,
+  Transaction,
+  where,
+} from 'sequelize';
+import { sequelize } from '../config/database';
+import {
+  Governorate,
+  initializeModels,
+  Village,
+  VillageName,
+} from '../models';
+import type {
+  ListVillagesInput,
+  VillageNameType,
+} from '../interfaces/village.interface';
+
+interface QueryOptions {
+  transaction?: Transaction;
+  lock?: Transaction['LOCK'][keyof Transaction['LOCK']];
+}
+
+interface DuplicateVillageOptions extends QueryOptions {
+  excludeVillageId?: string;
+}
+
+interface PageOptions extends Omit<ListVillagesInput, 'page'> {
+  offset: number;
+}
+
+export class VillageRepository {
+  private initializeModels(): void {
+    initializeModels(sequelize);
+  }
+
+  private getVillageIncludes(): Includeable[] {
+    this.initializeModels();
+    return [
+      {
+        model: Governorate,
+        as: 'governorate',
+        attributes: ['id', 'nameAr', 'nameEn'],
+      },
+      {
+        model: VillageName,
+        as: 'names',
+        attributes: ['id', 'name', 'language', 'type', 'createdAt', 'updatedAt'],
+      },
+    ];
+  }
+
+  findGovernorateById(id: string, options: QueryOptions = {}) {
+    this.initializeModels();
+    return Governorate.findByPk(id, options);
+  }
+
+  async findPage({
+    offset,
+    limit,
+    search,
+    governorateId,
+    sort,
+    order,
+  }: PageOptions): Promise<{ rows: Village[]; count: number }> {
+    this.initializeModels();
+
+    const villageWhere = governorateId ? { governorateId } : {};
+    const searchInclude: Includeable[] = search
+      ? [
+          {
+            model: VillageName,
+            as: 'names',
+            attributes: [],
+            required: true,
+            where: {
+              type: {
+                [Op.in]: ['CURRENT', 'ALTERNATIVE', 'HISTORICAL', 'TRANSLITERATION'],
+              },
+              name: { [Op.iLike]: `%${search}%` },
+            },
+          },
+        ]
+      : [];
+
+    const safeSortExpressions = {
+      name: literal(`(
+        SELECT current_name."name"
+        FROM "village_names" AS current_name
+        WHERE current_name."village_id" = "Village"."id"
+          AND current_name."type" = 'CURRENT'
+          AND current_name."language" = 'ar'
+        LIMIT 1
+      )`),
+      createdAt: col('Village.created_at'),
+      updatedAt: col('Village.updated_at'),
+    };
+    const sortExpression = safeSortExpressions[sort];
+    const sortDirection = order === 'desc' ? 'DESC' : 'ASC';
+    const pageOrder: Order = [
+      [sortExpression, sortDirection],
+      ['id', 'ASC'],
+    ];
+
+    const page = await Village.findAndCountAll({
+      attributes: ['id'],
+      where: villageWhere,
+      include: searchInclude,
+      distinct: true,
+      col: 'id',
+      limit,
+      offset,
+      order: pageOrder,
+    });
+    const ids = page.rows.map((village) => village.id);
+
+    if (ids.length === 0) return { rows: [], count: page.count };
+
+    const rows = await Village.findAll({
+      where: { id: { [Op.in]: ids } },
+      include: this.getVillageIncludes(),
+      order: [
+        ...pageOrder,
+        [{ model: VillageName, as: 'names' }, 'type', 'ASC'],
+        [{ model: VillageName, as: 'names' }, 'language', 'ASC'],
+      ],
+    });
+
+    return { rows, count: page.count };
+  }
+
+  findById(id: string, options: QueryOptions = {}) {
+    return Village.findByPk(id, {
+      include: this.getVillageIncludes(),
+      order: [
+        [{ model: VillageName, as: 'names' }, 'type', 'ASC'],
+        [{ model: VillageName, as: 'names' }, 'language', 'ASC'],
+      ],
+      ...options,
+    });
+  }
+
+  findEntityById(id: string, options: QueryOptions = {}) {
+    this.initializeModels();
+    return Village.findByPk(id, options);
+  }
+
+  findCurrentName(villageId: string, language: string, options: QueryOptions = {}) {
+    this.initializeModels();
+    return VillageName.findOne({
+      where: { villageId, language, type: 'CURRENT' },
+      ...options,
+    });
+  }
+
+  findDuplicateByArabicName(
+    name: string,
+    governorateId: string,
+    options: DuplicateVillageOptions = {},
+  ) {
+    this.initializeModels();
+    const villageWhere = options.excludeVillageId
+      ? { governorateId, id: { [Op.ne]: options.excludeVillageId } }
+      : { governorateId };
+
+    return VillageName.findOne({
+      where: {
+        type: 'CURRENT',
+        language: 'ar',
+        [Op.and]: where(fn('lower', col('VillageName.name')), name.toLowerCase()),
+      },
+      include: [
+        {
+          model: Village,
+          as: 'village',
+          attributes: ['id'],
+          required: true,
+          where: villageWhere,
+        },
+      ],
+      transaction: options.transaction,
+    });
+  }
+
+  createVillage(
+    values: { governorateId: string; nameOrigin: string | null },
+    options: QueryOptions = {},
+  ) {
+    this.initializeModels();
+    return Village.create(values, options);
+  }
+
+  createNames(
+    values: Array<{
+      villageId: string;
+      name: string;
+      language: string;
+      type: VillageNameType;
+    }>,
+    options: QueryOptions = {},
+  ) {
+    this.initializeModels();
+    return VillageName.bulkCreate(values, options);
+  }
+
+  updateVillage(
+    village: Village,
+    values: Partial<Pick<Village, 'nameOrigin' | 'governorateId'>>,
+    options: QueryOptions = {},
+  ) {
+    return village.update(values, options);
+  }
+
+  async upsertCurrentName(
+    villageId: string,
+    language: string,
+    name: string,
+    options: QueryOptions = {},
+  ) {
+    this.initializeModels();
+    const currentName = await this.findCurrentName(villageId, language, options);
+    if (currentName) return currentName.update({ name }, options);
+
+    return VillageName.create(
+      { villageId, language, name, type: 'CURRENT' },
+      options,
+    );
+  }
+
+  deleteCurrentName(villageId: string, language: string, options: QueryOptions = {}) {
+    this.initializeModels();
+    return VillageName.destroy({
+      where: { villageId, language, type: 'CURRENT' },
+      ...options,
+    });
+  }
+
+  deleteVillage(village: Village, options: QueryOptions = {}) {
+    return village.destroy(options);
+  }
+
+}
+
+export const villageRepository = new VillageRepository();

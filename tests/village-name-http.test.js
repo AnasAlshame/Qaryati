@@ -5,7 +5,7 @@ const mockVillageNameService = {
   delete: jest.fn(),
 };
 
-jest.mock('../src/modules/villages/village-name.service', () => ({
+jest.mock('../src/services/village-name.service', () => ({
   villageNameService: mockVillageNameService,
 }));
 
@@ -106,4 +106,3 @@ describe('Village Names HTTP API', () => {
     expect(mockVillageNameService.delete).toHaveBeenCalledWith(villageId, nameId);
   });
 });
-

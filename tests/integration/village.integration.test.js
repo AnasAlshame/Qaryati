@@ -6,9 +6,9 @@ const {
   disconnectDatabase,
 } = require('../../src/config/database');
 const {
-  initializeVillageModels,
+  initializeModels,
   Governorate,
-} = require('../../src/modules/villages/models');
+} = require('../../src/models');
 
 const governorateOneId = '22222222-2222-4222-8222-222222222222';
 const governorateTwoId = '44444444-4444-4444-8444-444444444444';
@@ -29,7 +29,7 @@ const createVillage = async (overrides = {}) => {
 
 describe('Village Core integration', () => {
   beforeAll(async () => {
-    initializeVillageModels(sequelize);
+    initializeModels(sequelize);
     await connectDatabase();
   });
 

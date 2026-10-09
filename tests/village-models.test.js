@@ -1,18 +1,18 @@
 const { Sequelize, DataTypes } = require('sequelize');
 const {
-  initializeVillageModels,
+  initializeModels,
   Governorate,
   Village,
   VillageName,
   VILLAGE_NAME_TYPES,
-} = require('../src/modules/villages/models');
+} = require('../src/models');
 
 describe('Village Core model definitions', () => {
   beforeAll(() => {
     const sequelize = new Sequelize('postgres://user:password@localhost:5432/qaryati', {
       logging: false,
     });
-    initializeVillageModels(sequelize);
+    initializeModels(sequelize);
   });
 
   it('uses UUID primary keys for every core model', () => {
@@ -47,4 +47,3 @@ describe('Village Core model definitions', () => {
     expect(VillageName.rawAttributes.type.allowNull).toBe(false);
   });
 });
-

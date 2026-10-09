@@ -1,6 +1,6 @@
 const {
   VillageService,
-} = require('../src/modules/villages/village.service');
+} = require('../src/services/village.service');
 
 const governorateId = '22222222-2222-4222-8222-222222222222';
 const villageId = '11111111-1111-4111-8111-111111111111';

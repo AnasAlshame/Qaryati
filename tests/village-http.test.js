@@ -19,13 +19,13 @@ const mockVillageService = {
   delete: jest.fn(),
 };
 
-jest.mock('../src/modules/villages/village.service', () => ({
+jest.mock('../src/services/village.service', () => ({
   villageService: mockVillageService,
 }));
 
 const request = require('supertest');
 const { app } = require('../src/app');
-const { NotFoundError } = require('../src/shared/errors/app-error');
+const { NotFoundError } = require('../src/errors/app-error');
 
 describe('Village HTTP API', () => {
   beforeEach(() => {
