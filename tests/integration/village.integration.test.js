@@ -1,0 +1,243 @@
+const request = require('supertest');
+const { app } = require('../../src/app');
+const {
+  sequelize,
+  connectDatabase,
+  disconnectDatabase,
+} = require('../../src/config/database');
+const {
+  initializeVillageModels,
+  Governorate,
+} = require('../../src/modules/villages/models');
+
+const governorateOneId = '22222222-2222-4222-8222-222222222222';
+const governorateTwoId = '44444444-4444-4444-8444-444444444444';
+
+const createVillage = async (overrides = {}) => {
+  const response = await request(app)
+    .post('/api/v1/villages')
+    .send({
+      currentNameAr: 'بيرزيت',
+      currentNameEn: 'Birzeit',
+      governorateId: governorateOneId,
+      ...overrides,
+    });
+
+  expect(response.status).toBe(201);
+  return response.body.data;
+};
+
+describe('Village Core integration', () => {
+  beforeAll(async () => {
+    initializeVillageModels(sequelize);
+    await connectDatabase();
+  });
+
+  beforeEach(async () => {
+    await sequelize.query(
+      'TRUNCATE TABLE "village_names", "villages", "governorates" CASCADE',
+    );
+    await Governorate.bulkCreate([
+      {
+        id: governorateOneId,
+        nameAr: 'محافظة رام الله والبيرة',
+        nameEn: 'Ramallah and Al-Bireh',
+      },
+      {
+        id: governorateTwoId,
+        nameAr: 'محافظة نابلس',
+        nameEn: 'Nablus',
+      },
+    ]);
+  });
+
+  afterAll(async () => {
+    await disconnectDatabase();
+  });
+
+  it('creates a village successfully', async () => {
+    const response = await request(app).post('/api/v1/villages').send({
+      currentNameAr: 'بيرزيت',
+      currentNameEn: 'Birzeit',
+      nameOrigin: 'اسم كنعاني قديم',
+      governorateId: governorateOneId,
+    });
+
+    expect(response.status).toBe(201);
+    expect(response.body).toMatchObject({
+      success: true,
+      data: {
+        currentNameAr: 'بيرزيت',
+        currentNameEn: 'Birzeit',
+        nameOrigin: 'اسم كنعاني قديم',
+        governorate: { id: governorateOneId },
+      },
+    });
+  });
+
+  it('returns validation errors for invalid create requests', async () => {
+    const response = await request(app).post('/api/v1/villages').send({
+      currentNameAr: 'Birzeit',
+      governorateId: 'not-a-uuid',
+    });
+
+    expect(response.status).toBe(400);
+    expect(response.body.error.code).toBe('VALIDATION_ERROR');
+    expect(response.body.error.details).toEqual(expect.any(Array));
+  });
+
+  it('gets an existing village', async () => {
+    const village = await createVillage();
+
+    const response = await request(app).get(`/api/v1/villages/${village.id}`);
+
+    expect(response.status).toBe(200);
+    expect(response.body.data).toMatchObject({
+      id: village.id,
+      currentNameAr: 'بيرزيت',
+      currentNameEn: 'Birzeit',
+    });
+  });
+
+  it('returns VILLAGE_NOT_FOUND', async () => {
+    const response = await request(app).get(
+      '/api/v1/villages/99999999-9999-4999-8999-999999999999',
+    );
+
+    expect(response.status).toBe(404);
+    expect(response.body.error.code).toBe('VILLAGE_NOT_FOUND');
+  });
+
+  it('updates a village partially', async () => {
+    const village = await createVillage();
+
+    const response = await request(app)
+      .patch(`/api/v1/villages/${village.id}`)
+      .send({ currentNameEn: 'Bir Zayt', nameOrigin: 'Updated origin' });
+
+    expect(response.status).toBe(200);
+    expect(response.body.data).toMatchObject({
+      id: village.id,
+      currentNameEn: 'Bir Zayt',
+      nameOrigin: 'Updated origin',
+    });
+  });
+
+  it('deletes a village', async () => {
+    const village = await createVillage();
+
+    const deleted = await request(app).delete(`/api/v1/villages/${village.id}`);
+    const fetched = await request(app).get(`/api/v1/villages/${village.id}`);
+
+    expect(deleted.status).toBe(204);
+    expect(fetched.status).toBe(404);
+  });
+
+  it('lists villages with pagination', async () => {
+    await createVillage({ currentNameAr: 'بيرزيت', currentNameEn: 'Birzeit' });
+    await createVillage({ currentNameAr: 'أبو قش', currentNameEn: 'Abu Qash' });
+    await createVillage({ currentNameAr: 'عين سينيا', currentNameEn: 'Ein Sinia' });
+
+    const response = await request(app).get('/api/v1/villages?page=2&limit=2');
+
+    expect(response.status).toBe(200);
+    expect(response.body.data).toHaveLength(1);
+    expect(response.body.pagination).toEqual({
+      page: 2,
+      limit: 2,
+      totalItems: 3,
+      totalPages: 2,
+    });
+  });
+
+  it('filters villages by governorate', async () => {
+    await createVillage({ currentNameAr: 'بيرزيت' });
+    await createVillage({
+      currentNameAr: 'سبسطية',
+      currentNameEn: 'Sebastia',
+      governorateId: governorateTwoId,
+    });
+
+    const response = await request(app).get('/api/v1/villages').query({
+      governorateId: governorateTwoId,
+    });
+
+    expect(response.status).toBe(200);
+    expect(response.body.data).toHaveLength(1);
+    expect(response.body.data[0].currentNameAr).toBe('سبسطية');
+  });
+
+  it('sorts using whitelisted fields and directions', async () => {
+    await createVillage({ currentNameAr: 'بيرزيت' });
+    await createVillage({ currentNameAr: 'أبو قش', currentNameEn: 'Abu Qash' });
+    await createVillage({ currentNameAr: 'عين سينيا', currentNameEn: 'Ein Sinia' });
+
+    const ascending = await request(app).get(
+      '/api/v1/villages?sort=name&order=asc',
+    );
+    const descending = await request(app).get(
+      '/api/v1/villages?sort=name&order=desc',
+    );
+    const ascIds = ascending.body.data.map((village) => village.id);
+    const descIds = descending.body.data.map((village) => village.id);
+
+    expect(ascending.status).toBe(200);
+    expect(descending.status).toBe(200);
+    expect(descIds).toEqual([...ascIds].reverse());
+  });
+
+  it.each([
+    ['Arabic current name', 'بيرز', 'بيرزيت'],
+    ['English current name', 'birz', 'بيرزيت'],
+  ])('searches by %s', async (_label, search, expectedName) => {
+    await createVillage();
+    await createVillage({ currentNameAr: 'سبسطية', currentNameEn: 'Sebastia' });
+
+    const response = await request(app)
+      .get('/api/v1/villages')
+      .query({ search });
+
+    expect(response.status).toBe(200);
+    expect(response.body.data).toHaveLength(1);
+    expect(response.body.data[0].currentNameAr).toBe(expectedName);
+  });
+
+  it.each([
+    ['ALTERNATIVE', 'Bir Zeit'],
+    ['HISTORICAL', 'Berzethe'],
+    ['TRANSLITERATION', 'Bir Zayt'],
+  ])('searches by %s names', async (type, name) => {
+    const village = await createVillage();
+    const addedName = await request(app)
+      .post(`/api/v1/villages/${village.id}/names`)
+      .send({ name, language: 'en', type });
+    expect(addedName.status).toBe(201);
+
+    const response = await request(app)
+      .get('/api/v1/villages')
+      .query({ search: name.toLowerCase() });
+
+    expect(response.status).toBe(200);
+    expect(response.body.data.map((entry) => entry.id)).toContain(village.id);
+  });
+
+  it('handles duplicate villages', async () => {
+    await createVillage();
+
+    const response = await request(app).post('/api/v1/villages').send({
+      currentNameAr: 'بيرزيت',
+      currentNameEn: 'Different English Name',
+      governorateId: governorateOneId,
+    });
+
+    expect(response.status).toBe(409);
+    expect(response.body.error.code).toBe('VILLAGE_ALREADY_EXISTS');
+  });
+
+  it('rejects invalid UUIDs', async () => {
+    const response = await request(app).get('/api/v1/villages/not-a-uuid');
+
+    expect(response.status).toBe(400);
+    expect(response.body.error.code).toBe('VALIDATION_ERROR');
+  });
+});

@@ -1,0 +1,40 @@
+{
+  "name": "qaryati-backend",
+  "version": "0.1.0",
+  "private": true,
+  "description": "API-centric backend for the Qaryati Palestinian Villages Knowledge Platform",
+  "main": "src/server.js",
+  "engines": {
+    "node": ">=22.0.0"
+  },
+  "scripts": {
+    "dev": "node --watch src/server.js",
+    "start": "node src/server.js",
+    "test": "cross-env NODE_ENV=test jest --runInBand",
+    "test:village:unit": "cross-env NODE_ENV=test jest --runInBand tests/village-models.test.js tests/village-service.test.js tests/village-name-service.test.js tests/village-http.test.js tests/village-name-http.test.js",
+    "test:village:integration": "cross-env NODE_ENV=test node scripts/verify-test-database.js && cross-env NODE_ENV=test sequelize-cli db:migrate --env test && cross-env NODE_ENV=test jest --config jest.integration.config.js --runInBand",
+    "test:village": "npm run test:village:unit && npm run test:village:integration",
+    "test:watch": "cross-env NODE_ENV=test jest --watch",
+    "test:coverage": "cross-env NODE_ENV=test jest --coverage --runInBand",
+    "db:migrate": "sequelize-cli db:migrate",
+    "db:migrate:status": "sequelize-cli db:migrate:status",
+    "db:migrate:undo": "sequelize-cli db:migrate:undo",
+    "db:seed": "sequelize-cli db:seed:all",
+    "db:seed:undo": "sequelize-cli db:seed:undo:all",
+    "db:test:create": "cross-env NODE_ENV=test node scripts/verify-test-database.js && cross-env NODE_ENV=test sequelize-cli db:create --env test"
+  },
+  "dependencies": {
+    "dotenv": "^16.4.7",
+    "express": "^5.1.0",
+    "pg": "^8.13.1",
+    "pg-hstore": "^2.3.4",
+    "sequelize": "^6.37.5",
+    "zod": "^3.24.2"
+  },
+  "devDependencies": {
+    "cross-env": "^10.1.0",
+    "jest": "^30.5.2",
+    "sequelize-cli": "^6.6.2",
+    "supertest": "^7.0.0"
+  }
+}

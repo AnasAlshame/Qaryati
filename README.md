@@ -1,0 +1,175 @@
+# Qaryati Backend
+
+Qaryati is an API-centric platform for organizing reliable, structured information about Palestinian villages. This repository contains the Node.js modular-monolith backend.
+
+## Technology
+
+- Node.js and Express
+- PostgreSQL and Sequelize
+- Docker Compose
+- Jest and Supertest
+
+All public API routes are versioned under `/api/v1`.
+
+## Requirements
+
+- Node.js 22 or newer and PostgreSQL, or
+- Docker with Docker Compose
+
+## Teammate onboarding with Docker (recommended)
+
+After cloning the repository:
+
+```bash
+cp .env.example .env
+```
+
+PowerShell equivalent:
+
+```powershell
+Copy-Item .env.example .env
+```
+
+Open `.env`, set a private local `DB_PASSWORD`, and keep `DB_NAME` and `DB_TEST_NAME` different. Then run:
+
+```bash
+docker compose up --build
+```
+
+Compose waits for PostgreSQL to become healthy, installs the exact locked dependency tree, applies all development migrations and reference seed data, and starts the API in watch mode. Verify the stack with:
+
+```bash
+docker compose ps
+curl http://localhost:3000/api/v1/health
+```
+
+The API is available at `http://localhost:3000/api/v1`. Source changes are mounted into the API container and PostgreSQL data persists in the `postgres_data` volume.
+
+## Environment setup
+
+Copy `.env.example` to `.env` and set a local database password. Never commit `.env`.
+
+```bash
+cp .env.example .env
+```
+
+Required database variables are `DB_HOST`, `DB_PORT`, `DB_NAME`, `DB_TEST_NAME`, `DB_USER`, and `DB_PASSWORD`. `DB_SSL` should remain `false` locally. Never use the same value for `DB_NAME` and `DB_TEST_NAME`.
+
+## Run with Docker
+
+After preparing `.env`:
+
+```bash
+docker compose up --build
+```
+
+The API image includes development tooling such as Sequelize CLI. Migrations run automatically before the API starts.
+
+Useful commands:
+
+```bash
+docker compose logs -f api
+docker compose exec api npm run db:migrate:status
+docker compose down
+```
+
+`docker compose down` preserves local database data. Do not add `--volumes` unless you intentionally want to delete it.
+
+## Run locally
+
+```bash
+npm ci
+npm run db:migrate
+npm run dev
+```
+
+For local execution, PostgreSQL must already be running and the database/user in `.env` must exist. The server validates its environment and verifies the PostgreSQL connection before opening the HTTP port.
+
+## Available commands
+
+| Command | Purpose |
+| --- | --- |
+| `npm run dev` | Start the API with Node watch mode |
+| `npm start` | Start the API normally |
+| `npm test` | Run tests once |
+| `npm run test:watch` | Run tests in watch mode |
+| `npm run test:coverage` | Generate coverage |
+| `npm run test:village:unit` | Run only Village Core unit/API-contract tests |
+| `npm run test:village:integration` | Migrate the isolated test DB and run Village integration tests |
+| `npm run test:village` | Run both Village test levels |
+| `npm run db:test:create` | Create the separately configured test database once |
+| `npm run db:migrate` | Apply database migrations |
+| `npm run db:migrate:status` | Show applied and pending migrations |
+| `npm run db:migrate:undo` | Revert the latest migration |
+| `npm run db:seed` | Apply all seeders |
+| `npm run db:seed:undo` | Revert all seeders |
+
+## Village Core tests
+
+Unit tests use mocks and never connect to PostgreSQL. Integration tests require a separate database.
+
+1. Copy `.env.test.example` to `.env.test`.
+2. Set `DB_TEST_NAME` to a database different from `DB_NAME` and provide its password.
+3. Create the test database once with `npm run db:test:create`.
+4. Run `npm run test:village`.
+
+The test commands stop before migrations or cleanup if the test database name is missing or matches the development database name. Integration tests truncate only the Village Core tables in the isolated test database before each case.
+
+When the Docker stack is running, teammates can create and test the isolated database entirely inside the API container:
+
+```bash
+docker compose exec api npm run db:test:create
+docker compose exec api npm run test:village
+```
+
+Run `db:test:create` only once. If the test database already exists, skip that command. Unit tests that do not use PostgreSQL can always be run with:
+
+```bash
+docker compose exec api npm test
+```
+
+## Health endpoint
+
+`GET /api/v1/health` verifies that both the HTTP application and PostgreSQL connection are available.
+
+Example response:
+
+```json
+{
+  "success": true,
+  "data": {
+    "status": "ok",
+    "database": "connected",
+    "timestamp": "2026-01-01T00:00:00.000Z"
+  }
+}
+```
+
+## Architecture
+
+The backend is a modular monolith. Business capabilities should be created under `src/modules/<module-name>` and should expose a small public interface. Shared middleware, errors, and utilities belong under `src/middleware` and `src/shared`; business rules do not.
+
+`src/app.js` builds and exports the Express application. `src/server.js` owns database startup, the listening socket, and graceful shutdown. Tests import `app.js`, so they never start a real server.
+
+Database schema changes must use migrations. Do not use Sequelize `sync()` and do not edit another module's tables without coordinating with its owner.
+
+Every business request follows this dependency direction:
+
+```text
+Routes -> Controller -> Service -> Repository -> Sequelize Model / PostgreSQL
+```
+
+Detailed layer rules and the required module layout are documented in `src/modules/README.md`.
+
+Controllers return successful responses through the shared `sendSuccess` helper. Services throw shared application errors with stable codes, and the global error handler serializes them consistently. Routes never call Sequelize models directly.
+
+## Adding request validation
+
+Create a Zod schema with `body`, `params`, and `query` keys, then apply the shared `validate(schema)` middleware before the controller. Validated values are available as `req.validated`.
+
+## Team workflow
+
+1. Create a focused feature branch.
+2. Keep changes inside the module you own whenever possible.
+3. Include migrations and tests with schema or behavior changes.
+4. Open a pull request; do not commit secrets or local `.env` files.
