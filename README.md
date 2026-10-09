@@ -85,6 +85,26 @@ npm run dev
 
 For local execution, PostgreSQL must already be running and the database/user in `.env` must exist. The server validates its environment and verifies the PostgreSQL connection before opening the HTTP port.
 
+## Shared managed database (Aiven)
+
+The team can run the API in Docker while sharing one managed PostgreSQL database. The database itself runs on Aiven, so `docker-compose.shared.yml` intentionally does not create a local PostgreSQL container.
+
+1. Obtain the private `.env.shared` file from the project owner. Never commit or post this file in a public channel.
+2. Initialize the shared database once (project owner only):
+
+```bash
+docker compose --env-file .env.shared -f docker-compose.shared.yml run --rm api npm run db:migrate
+docker compose --env-file .env.shared -f docker-compose.shared.yml run --rm api npm run db:seed
+```
+
+3. Each teammate starts the API with:
+
+```bash
+docker compose --env-file .env.shared -f docker-compose.shared.yml up --build
+```
+
+Do not run integration tests against the shared database. Integration tests must continue to use the isolated test database described below.
+
 ## Available commands
 
 | Command | Purpose |

@@ -15,16 +15,14 @@ const buildConfig = (databaseName) => ({
   logging: process.env.DB_LOGGING === 'true' ? console.log : false,
   seederStorage: 'sequelize',
   seederStorageTableName: 'SequelizeData',
+  dialectOptions:
+    process.env.DB_SSL === 'true'
+      ? { ssl: { require: true, rejectUnauthorized: false } }
+      : undefined,
 });
 
 module.exports = {
   development: buildConfig(process.env.DB_NAME),
   test: buildConfig(process.env.DB_TEST_NAME || `${process.env.DB_NAME || 'qaryati'}_test`),
-  production: {
-    ...buildConfig(process.env.DB_NAME),
-    dialectOptions:
-      process.env.DB_SSL === 'true'
-        ? { ssl: { require: true, rejectUnauthorized: false } }
-        : undefined,
-  },
+  production: buildConfig(process.env.DB_NAME),
 };
