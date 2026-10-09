@@ -17,6 +17,7 @@ const envSchema = z.object({
   DB_PASSWORD: z.string().min(1),
   DB_LOGGING: z.enum(['true', 'false']).default('false'),
   DB_SSL: z.enum(['true', 'false']).default('false'),
+  DB_POOL_MAX: z.coerce.number().int().positive().max(50).default(10),
 });
 
 const parsed = envSchema.safeParse(process.env);
@@ -52,6 +53,7 @@ module.exports = {
       password: parsed.data.DB_PASSWORD,
       logging: parsed.data.DB_LOGGING === 'true',
       ssl: parsed.data.DB_SSL === 'true',
+      poolMax: parsed.data.DB_POOL_MAX,
     },
   },
 };

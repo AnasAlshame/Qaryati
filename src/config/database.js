@@ -14,7 +14,7 @@ const sequelize = new Sequelize(
       ? { ssl: { require: true, rejectUnauthorized: false } }
       : {},
     pool: {
-      max: 10,
+      max: env.database.poolMax,
       min: 0,
       acquire: 30000,
       idle: 10000,
@@ -31,4 +31,3 @@ const disconnectDatabase = async () => {
 };
 
 module.exports = { sequelize, connectDatabase, disconnectDatabase };
-
