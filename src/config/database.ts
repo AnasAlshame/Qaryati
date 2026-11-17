@@ -11,7 +11,7 @@ export const sequelize = new Sequelize(
     dialect: 'postgres',
     logging: env.database.logging ? console.log : false,
     dialectOptions: env.database.ssl
-      ? { ssl: { require: true, rejectUnauthorized: false } }
+      ? { ssl: { require: true, rejectUnauthorized: true } }
       : {},
     pool: {
       max: env.database.poolMax,

@@ -85,7 +85,7 @@ Coordinate any changes to another teammate's tables or shared contracts before e
 
 Each developer runs an **independent local PostgreSQL database** in Docker. Git shares migrations and seeders, **not** local rows. Never commit real `.env` or `.env.test` files.
 
-Use `.env.test.example` to create `.env.test`; its `DB_TEST_NAME` must differ from `DB_NAME`. Integration tests must use that isolated test database only.
+Use `.env.test.example` to create `.env.test`; set the local database password there when testing outside Docker. `DB_TEST_NAME` must differ from `DB_NAME`. Inside Docker, Compose supplies the `db` hostname and local database credentials; when running Node.js on the host, `.env` and `.env.test` use `localhost`. Integration tests must use the isolated test database only.
 
 ```bash
 docker compose exec api npm run build

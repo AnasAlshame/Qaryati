@@ -1,7 +1,11 @@
 node_modules
 dist
 coverage
+tmp
 .git
+.vscode
+.idea
 .env
 .env.*
-npm-debug.log*
+.aiven-token
+*.log
