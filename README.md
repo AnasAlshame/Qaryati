@@ -1,212 +1,118 @@
 # Qaryati Backend
 
-Qaryati is an API-centric platform for organizing reliable, structured information about Palestinian villages. This repository contains the TypeScript layered backend.
+API-centric backend for structured information about Palestinian villages.
 
-## Technology
+## Stack
 
-- Node.js, TypeScript, and Express
-- PostgreSQL and Sequelize
-- Docker Compose
-- Jest and Supertest
+- Node.js 22, TypeScript (strict), Express 5
+- PostgreSQL 16 and Sequelize 6
+- Docker Compose for local development
+- Zod validation, Jest and Supertest
+- All API endpoints under `/api/v1`
 
-All public API routes are versioned under `/api/v1`.
+A frontend and a hosted database are not required to run the development environment.
 
-## Requirements
+## Quick start (Windows / VS Code)
 
-- Node.js 22 or newer and PostgreSQL, or
-- Docker with Docker Compose
-
-## Teammate onboarding with Docker (recommended)
-
-After cloning the repository:
-
-```bash
-cp .env.example .env
-```
-
-PowerShell equivalent:
-
-```powershell
-Copy-Item .env.example .env
-```
-
-Open `.env`, set a private local `DB_PASSWORD`, and keep `DB_NAME` and `DB_TEST_NAME` different. Then run:
+1. Install Docker Desktop and start its engine.
+2. Clone the repository and open it in VS Code.
+3. Create `.env` from `.env.example` (PowerShell: `Copy-Item .env.example .env`).
+4. Set a private, non-empty `DB_PASSWORD` in `.env`. Keep `DB_NAME` and `DB_TEST_NAME` different.
+5. Start the local API and PostgreSQL:
 
 ```bash
 docker compose up --build
 ```
 
-Compose waits for PostgreSQL to become healthy, installs the exact locked dependency tree, applies all development migrations and reference seed data, and starts the API in watch mode. Verify the stack with:
+Verify:
 
 ```bash
 docker compose ps
 curl http://localhost:3000/api/v1/health
 ```
 
-The API is available at `http://localhost:3000/api/v1`. Source changes are mounted into the API container and PostgreSQL data persists in the `postgres_data` volume.
+Docker Compose starts PostgreSQL, waits for readiness, applies pending migrations and seed data, and starts the API in watch mode. The API is at `http://localhost:3000/api/v1`. The database is available at `localhost:5432` by default for tools such as the PostgreSQL extension in VS Code. Both exposed ports are bound to the local machine.
 
-## Environment setup
+Stop the stack using `docker compose down`. **Do not** use `--volumes` unless you intend to delete your local database data.
 
-Copy `.env.example` to `.env` and set a local database password. Never commit `.env`.
+## Environment and secrets
 
-```bash
-cp .env.example .env
+- `.env.example`: safe template committed to Git.
+- `.env`: local development credentials; never commit.
+- `.env.test.example`: safe test environment template.
+- `.env.test`: local, isolated test configuration; never commit.
+
+Each developer has their own PostgreSQL data inside a Docker volume. Git shares the **schema migrations and seed data**, not individual developers' database rows. Do not hard-code passwords, tokens, or other secrets.
+
+## Layered architecture
+
+```text
+src/
+  app.ts                     # Express initialization; importable by tests
+  server.ts                  # Database startup, HTTP listener, shutdown
+  config/                    # Environment and Sequelize connection
+  routes/                    # URL + middleware registration
+  controllers/               # HTTP input and response handling
+  services/                  # Domain/business rules and transactions
+  repositories/              # Sequelize and SQL queries
+  models/                    # Sequelize models and associations
+  validators/                # Zod request schemas
+  middleware/                # Reusable Express middleware
+  errors/                    # Shared application errors
+  interfaces/                # Shared types
+  utils/                     # Small reusable helpers
 ```
 
-Required database variables are `DB_HOST`, `DB_PORT`, `DB_NAME`, `DB_TEST_NAME`, `DB_USER`, and `DB_PASSWORD`. `DB_SSL` should remain `false` locally. Never use the same value for `DB_NAME` and `DB_TEST_NAME`.
+Dependency direction: **Route → Controller → Service → Repository → Model / PostgreSQL**.
 
-## Run with Docker
+- Never run Sequelize queries from a controller or route.
+- Put business rules and transaction decisions in services.
+- Validate requests through `validateRequest(schema)` before controllers.
+- Reuse shared errors and `sendSuccess()` for consistent responses.
+- Keep `app.ts` free of `listen()` so Supertest can import it.
+- Manage database schema using versioned migrations, **not** `sequelize.sync()`.
+- Name files by feature inside their layer (e.g. `facility.service.ts`, `facility.model.ts`).
 
-After preparing `.env`:
+## Adding a feature
+
+For a feature such as Facilities, add only what the feature needs:
+
+1. Define the Sequelize model and its migration; register associations in `src/models/index.ts`.
+2. Implement database operations in `src/repositories/facility.repository.ts`.
+3. Implement business rules in `src/services/facility.service.ts`.
+4. Add request validation in `src/validators/facility.validator.ts`.
+5. Add a thin controller and routes; register the routes in `src/routes/index.ts`.
+6. Add focused unit and integration tests; document new endpoints.
+
+One feature may have several tables. Coordinate changes to other members' tables and shared contracts.
+
+## API conventions
+
+All endpoints are versioned under `/api/v1`. Use resource-based paths, appropriate methods and status codes, validation, and pagination where relevant.
+
+Success responses use `{ "success": true, "data": ... }` (with optional pagination or metadata). Errors use `{ "success": false, "error": { "code": "...", "message": "..." } }`. Do not expose internal stack traces.
+
+## Tests and database commands
+
+After `docker compose up --build`:
 
 ```bash
-docker compose up --build
-```
-
-The API image includes development tooling such as Sequelize CLI. Migrations run automatically before the API starts.
-
-Useful commands:
-
-```bash
-docker compose logs -f api
+docker compose exec api npm run build
+docker compose exec api npm test
 docker compose exec api npm run db:migrate:status
-docker compose down
 ```
 
-`docker compose down` preserves local database data. Do not add `--volumes` unless you intentionally want to delete it.
-
-## Run locally
-
-```bash
-npm ci
-npm run db:migrate
-npm run dev
-```
-
-For local execution, PostgreSQL must already be running and the database/user in `.env` must exist. The server validates its environment and verifies the PostgreSQL connection before opening the HTTP port.
-
-## Shared managed database (Aiven)
-
-The team can run the API in Docker while sharing one managed PostgreSQL database. The database itself runs on Aiven, so `docker-compose.shared.yml` intentionally does not create a local PostgreSQL container.
-
-1. Obtain the private `.env.shared` file from the project owner. Never commit or post this file in a public channel.
-2. Initialize the shared database once (project owner only):
-
-```bash
-docker compose --env-file .env.shared -f docker-compose.shared.yml run --rm api npm run db:migrate
-docker compose --env-file .env.shared -f docker-compose.shared.yml run --rm api npm run db:seed
-```
-
-3. Each teammate starts the API with:
-
-```bash
-docker compose --env-file .env.shared -f docker-compose.shared.yml up --build
-```
-
-Do not run integration tests against the shared database. Integration tests must continue to use the isolated test database described below.
-
-## Available commands
-
-| Command | Purpose |
-| --- | --- |
-| `npm run dev` | Start the TypeScript API in watch mode |
-| `npm run build` | Type-check and compile `src` into `dist` |
-| `npm start` | Start the compiled production API |
-| `npm run start:dev` | Start TypeScript once without watch mode |
-| `npm test` | Run tests once |
-| `npm run test:watch` | Run tests in watch mode |
-| `npm run test:coverage` | Generate coverage |
-| `npm run test:village:unit` | Run only Village Core unit/API-contract tests |
-| `npm run test:village:integration` | Migrate the isolated test DB and run Village integration tests |
-| `npm run test:village` | Run both Village test levels |
-| `npm run db:test:create` | Create the separately configured test database once |
-| `npm run db:migrate` | Apply database migrations |
-| `npm run db:migrate:status` | Show applied and pending migrations |
-| `npm run db:migrate:undo` | Revert the latest migration |
-| `npm run db:seed` | Apply all seeders |
-| `npm run db:seed:undo` | Revert all seeders |
-
-## Village Core tests
-
-Unit tests use mocks and never connect to PostgreSQL. Integration tests require a separate database.
-
-1. Copy `.env.test.example` to `.env.test`.
-2. Set `DB_TEST_NAME` to a database different from `DB_NAME` and provide its password.
-3. Create the test database once with `npm run db:test:create`.
-4. Run `npm run test:village`.
-
-The test commands stop before migrations or cleanup if the test database name is missing or matches the development database name. Integration tests truncate only the Village Core tables in the isolated test database before each case.
-
-When the Docker stack is running, teammates can create and test the isolated database entirely inside the API container:
+For integration tests, first copy `.env.test.example` to `.env.test` and ensure `DB_TEST_NAME` names a separate database; never run integration tests against shared or production data.
 
 ```bash
 docker compose exec api npm run db:test:create
 docker compose exec api npm run test:village
 ```
 
-Run `db:test:create` only once. If the test database already exists, skip that command. Unit tests that do not use PostgreSQL can always be run with:
+Run `db:test:create` only if the test database does not already exist. The Village integration tests clear Village Core tables in the **isolated test database**. Never run them against normal development data.
 
-```bash
-docker compose exec api npm test
-```
+## Team Git workflow
 
-## Health endpoint
+Every developer starts from the current `main`, creates a feature branch, commits focused changes, and opens a Pull Request into `main`. Review and test before merging. Pull the updated `main` before starting a new feature.
 
-`GET /api/v1/health` verifies that both the HTTP application and PostgreSQL connection are available.
-
-Example response:
-
-```json
-{
-  "success": true,
-  "data": {
-    "status": "ok",
-    "database": "connected",
-    "timestamp": "2026-01-01T00:00:00.000Z"
-  }
-}
-```
-
-## Architecture
-
-The backend uses Layered Architecture across the whole application. Files are grouped by technical responsibility:
-
-```text
-src/
-├── config/
-├── interfaces/
-├── middleware/
-├── models/
-├── repositories/
-├── services/
-├── controllers/
-├── routes/
-├── validators/
-├── errors/
-├── utils/
-├── app.ts
-└── server.ts
-```
-
-`src/app.ts` builds and exports the Express application. `src/server.ts` owns database startup, the listening socket, and graceful shutdown. Tests import `app.ts`, so they never start a real server.
-
-Database schema changes must use migrations. Do not use Sequelize `sync()` and do not edit another module's tables without coordinating with its owner.
-
-Every business request follows this dependency direction:
-
-```text
-Routes -> Controller -> Service -> Repository -> Sequelize Model / PostgreSQL
-```
-
-Controllers return successful responses through the shared `sendSuccess` helper. Services throw shared application errors with stable codes, and the global error handler serializes them consistently. Routes never call Sequelize models directly.
-
-## Adding request validation
-
-Create a Zod schema with `body`, `params`, and `query` keys under `src/validators`, then apply the shared `validateRequest(schema)` middleware before the controller. Validated values are available as `req.validated`.
-
-## Team workflow
-
-1. Create a focused feature branch.
-2. Put each change in its matching layer and use clear feature-based filenames, such as `population.service.ts` and `population.routes.ts`.
-3. Include migrations and tests with schema or behavior changes.
-4. Open a pull request; do not commit secrets or local `.env` files.
+The team must also deliver API documentation, architecture and ER diagrams, at least three architecture decision records (ADRs), security documentation, and measured k6 load-testing results for the course submission. Keep these deliverables concise and grounded in the implemented system.
