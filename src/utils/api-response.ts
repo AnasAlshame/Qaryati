@@ -1,5 +1,5 @@
 import type { Response } from 'express';
-import type { Pagination } from '../interfaces/village.interface';
+import type { Pagination } from '../interfaces/pagination.interface';
 
 interface SuccessOptions {
   statusCode?: number;

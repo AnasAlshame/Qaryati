@@ -5,7 +5,7 @@ dotenv.config({ path: '.env.test' });
 
 if (!process.env.DB_TEST_NAME) {
   throw new Error(
-    'Integration tests require DB_TEST_NAME in .env.test. Copy .env.test.example first.',
+    'Integration tests require DB_TEST_NAME from Docker Compose or .env.test.',
   );
 }
 

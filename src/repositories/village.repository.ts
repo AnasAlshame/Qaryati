@@ -70,7 +70,9 @@ export class VillageRepository {
     this.initializeModels();
 
     const villageWhere = governorateId ? { governorateId } : {};
-    const searchInclude: Includeable[] = search
+    // Treat user input as literal text, not as PostgreSQL LIKE wildcards.
+    const searchPattern = search ? `%${search.replace(/[%_\\]/g, '\\$&')}%` : undefined;
+    const searchInclude: Includeable[] = searchPattern
       ? [
           {
             model: VillageName,
@@ -81,7 +83,7 @@ export class VillageRepository {
               type: {
                 [Op.in]: ['CURRENT', 'ALTERNATIVE', 'HISTORICAL', 'TRANSLITERATION'],
               },
-              name: { [Op.iLike]: `%${search}%` },
+              name: { [Op.iLike]: searchPattern },
             },
           },
         ]

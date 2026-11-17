@@ -34,9 +34,4 @@ export interface VillageNameInput {
 
 export type UpdateVillageNameInput = Partial<VillageNameInput>;
 
-export interface Pagination {
-  page: number;
-  limit: number;
-  totalItems: number;
-  totalPages: number;
-}
+export type { Pagination } from './pagination.interface';

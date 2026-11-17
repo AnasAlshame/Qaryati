@@ -221,6 +221,22 @@ describe('Village Core integration', () => {
     expect(response.body.data.map((entry) => entry.id)).toContain(village.id);
   });
 
+  it.each([
+    ['percent', '%', 'بيت%العين'],
+    ['underscore', '_', 'بيت_العين'],
+  ])('searches for a literal %s rather than a wildcard', async (_label, search, name) => {
+    await createVillage({ currentNameAr: name });
+    await createVillage({ currentNameAr: 'بيت العسل' });
+
+    const response = await request(app)
+      .get('/api/v1/villages')
+      .query({ search });
+
+    expect(response.status).toBe(200);
+    expect(response.body.data).toHaveLength(1);
+    expect(response.body.data[0].currentNameAr).toBe(name);
+  });
+
   it('handles duplicate villages', async () => {
     await createVillage();
 

@@ -28,7 +28,7 @@ Docker Compose starts the API and PostgreSQL, applies migrations and seed data, 
 
 - API: `http://localhost:3000/api/v1`
 - Health check: `http://localhost:3000/api/v1/health`
-- PostgreSQL for the VS Code PostgreSQL extension: `localhost:5432` (use `DB_NAME`, `DB_USER`, and `DB_PASSWORD` from your own `.env`).
+- PostgreSQL for the VS Code PostgreSQL extension: `127.0.0.1:5432` (or `localhost:5432` if supported) (use `DB_NAME`, `DB_USER`, and `DB_PASSWORD` from your own `.env`).
 
 Stop with `docker compose down`. **Do not use `--volumes`** unless you intentionally want to erase your local database.
 
