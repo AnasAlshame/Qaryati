@@ -4,6 +4,7 @@ declare global {
   namespace Express {
     interface Request {
       validated: ValidatedRequestData;
+      id?: string;
     }
   }
 }

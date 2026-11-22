@@ -1,11 +1,12 @@
 import type { ErrorRequestHandler } from 'express';
 import { AppError } from '../errors/app-error';
+import { logger } from '../utils/logger';
 
 interface DatabaseError extends Error {
   parent?: { code?: string };
 }
 
-export const errorHandler: ErrorRequestHandler = (error: DatabaseError, _req, res, _next) => {
+export const errorHandler: ErrorRequestHandler = (error: DatabaseError, req, res, _next) => {
   const isAppError = error instanceof AppError;
   const isUniqueConstraint = error.name === 'SequelizeUniqueConstraintError';
   const isSerializationFailure = error.parent?.code === '40001';
@@ -16,7 +17,13 @@ export const errorHandler: ErrorRequestHandler = (error: DatabaseError, _req, re
       : 500;
   const isOperational = isAppError || isUniqueConstraint || isSerializationFailure;
 
-  if (!isOperational) console.error(error);
+  if (!isOperational) {
+    logger.error('Unhandled internal server error', error, {
+      requestId: req.id,
+      url: req.originalUrl,
+      method: req.method,
+    });
+  }
 
   const payload: {
     success: false;

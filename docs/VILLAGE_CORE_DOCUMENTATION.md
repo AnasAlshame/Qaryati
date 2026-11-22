@@ -1,48 +1,53 @@
-# منصة قرMass - منصة المعرفة للقرى الفلسطينية (Qaryati Platform)
-## توثيق الشخص الأول: إعداد المشروع وموديل القرى الأساسي (Project Setup & Village Core)
+# توثيق منصة قرMass - منصة المعرفة للقرى الفلسطينية (Qaryati Platform)
+## التوثيق الهندسي المعتمد للشخص الأول: إعداد المشروع وموديل القرى الأساسي (Project Setup & Village Core)
 
 ---
 
-## 1. نظرة عامة على النظام (System Overview & Architecture)
-تم بناء المشروع باستخدام بنية معمارية طبقية واضحة ومفصولة (Layered Architecture):
+## 1. نظرة عامة على النظام والمعمارية (System Architecture)
+تم تصميم وتطوير النواة البرمجية للمشروع باتباع المعمارية الطبقية الصارمة (Strict Layered Clean Architecture) لضمان فصل المسؤوليات وتسهيل اختبار وصيانة الكود البرمجي:
 
 ```
 HTTP Request
      │
      ▼
-[Routes] ──(Validation via Zod)──► [Controllers]
-                                         │
-                                         ▼
-                                    [Services] (Business Logic)
-                                         │
-                                         ▼
-                                  [Repositories] (Data Access)
-                                         │
-                                         ▼
-                                   [Sequelize ORM]
-                                         │
-                                         ▼
-                              [PostgreSQL 16 Database]
+[Routes] ──► [Zod Validators] ──► [Controllers]
+                                       │
+                                       ▼
+                                  [Services] (Business Logic & Transactions)
+                                       │
+                                       ▼
+                                [Repositories] (Data Access & Queries)
+                                       │
+                                       ▼
+                                [Sequelize ORM Models]
+                                       │
+                                       ▼
+                             [PostgreSQL 16 Database]
 ```
 
-### بنية المجلدات (Folder Structure):
-* `src/config/`: إعدادات البيئة وقاعدة البيانات (`database.ts`, `env.ts`).
-* `src/models/`: نماذج الجداول (`Village`, `VillageName`, `Governorate`).
-* `src/repositories/`: دوال التعامل المباشر مع قاعدة البيانات والـ Queries.
-* `src/services/`: منطق العمل (Business Logic) والتحقق والتنسيق.
-* `src/controllers/`: استقبال الـ HTTP Requests وإرجاع الـ Responses.
-* `src/routes/`: تعريف المسارات والربط مع الـ Middleware.
-* `src/validators/`: مخططات التحقق من صحة المدخلات باستخدام Zod.
-* `src/errors/` & `src/middleware/`: المعالجة المركزية للأخطاء والتحقق.
-* `migrations/`: ملفات بناء الجداول والتعديلات على قاعدة البيانات.
-* `seeders/`: ملفات البيانات الأولية (المحافظات والقرى النموذجية).
-* `tests/`: اختبارات الوحدة (Unit Tests) واختبارات التكامل (Integration Tests).
+### بنية المجلدات المعتمدة (Folder Structure):
+* `src/config/`: تهيئة البيئة والاتصال بقاعدة البيانات (`database.ts`, `env.ts`).
+* `src/models/`: نماذج البيانات وربط العلاقات (`village.model.ts`, `village-name.model.ts`, `governorate.model.ts`, `index.ts`).
+* `src/repositories/`: طبقة الوصول المباشر للبيانات (`village.repository.ts`, `village-name.repository.ts`).
+* `src/services/`: منطق الأعمال، التحقق من التكرار، وإدارة المعاملات الموزعة (`village.service.ts`, `village-name.service.ts`).
+* `src/controllers/`: استقبال طلبات HTTP والتحكم في كود الحالة والردود (`village.controller.ts`, `village-name.controller.ts`, `health.controller.ts`).
+* `src/routes/`: تعريف المسارات وتوجيه الطلبات عبر الـ Middlewares (`village.routes.ts`, `health.routes.ts`, `index.ts`).
+* `src/validators/`: التحقق الدقيق من صحة المدخلات باستخدام Zod (`village.validator.ts`, `common.validator.ts`).
+* `src/middleware/`: المعالجة المركزية للأخطاء والمسارات غير المعرفة والتحقق (`error-handler.ts`, `not-found.ts`, `validate-request.ts`).
+* `src/utils/`: أدوات مساعدة ونظام التسجيل المركزي (`logger.ts`, `api-response.ts`, `async-handler.ts`).
+* `migrations/`: ملفات بناء وتعديل جداول قاعدة البيانات بأسلوب تسلسلي غير قابل للكسر.
+* `seeders/`: بذور البيانات الأولية (المحافظات الفلسطينية والقرى النموذجية).
+* `tests/`: اختبارات الوحدة (Unit Tests)، اختبارات HTTP، واختبارات التكامل مع قاعدة بيانات حقيقية (Integration Tests).
 
 ---
 
-## 2. النمط القياسي للـ API (API Conventions)
+## 2. معايير الـ API الموحدة (Standard API Conventions)
 
-### صيغة الرد الناجح (Standard Success Response):
+### كود الحالة واستجابة النجاح (Standard Success Response):
+* `200 OK`: للعمليات الناجحة (جلب، تعديل).
+* `201 Created`: عند إنشاء مورد جديد بنجاح.
+* `204 No Content`: عند الحذف الناجح (بدون Body).
+
 ```json
 {
   "success": true,
@@ -56,33 +61,43 @@ HTTP Request
 }
 ```
 
-### صيغة الخطأ الموحدة (Standard Error Response):
+### استجابة الخطأ الموحدة (Standard Error Response):
+* `400 Bad Request`: فشل التحقق من صحة المدخلات (`VALIDATION_ERROR`).
+* `404 Not Found`: المورد المطلوب غير موجود (`VILLAGE_NOT_FOUND`, `GOVERNORATE_NOT_FOUND`).
+* `409 Conflict`: تعارض بالبيانات مثل تكرار الاسم في نفس المحافظة (`VILLAGE_ALREADY_EXISTS`, `VILLAGE_NAME_ALREADY_EXISTS`).
+* `500 Internal Server Error`: خطأ داخلي مع حجب كامل للتفاصيل الحساسة وتسجيلها في الـ Logger.
+
 ```json
 {
   "success": false,
   "error": {
     "code": "VALIDATION_ERROR",
     "message": "Request validation failed",
-    "details": [ ... ]
+    "details": [
+      {
+        "path": "body.currentNameAr",
+        "message": "Arabic name must contain Arabic characters"
+      }
+    ]
   }
 }
 ```
 
 ---
 
-## 3. توثيق الـ Endpoints الخاصة بالقرى (`/api/v1/villages`)
+## 3. التوثيق التفصيلي لمسارات القرى الأساسية (Village Core Endpoints)
 
-### 1. جلب قائمة القرى (List Villages with Pagination & Filtering)
+### 1. جلب قائمة القرى مع الفلترة والترتيب والصفحات
 * **المسار:** `GET /api/v1/villages`
 * **معاملات الاستعلام (Query Parameters):**
-  * `page`: رقم الصفحة (الافتراضي: 1)
-  * `limit`: عدد النتائج بالصفحة (الافتراضي: 20، الحد الأقصى: 100)
-  * `search`: بحث بالاسم (يدعم الاسم العربي، الإنجليزي، الأسماء التاريخية، البديلة)
-  * `governorateId`: فلترة حسب المحافظة (UUID)
-  * `sortBy`: حقل الترتيب (`createdAt` أو `name`)
-  * `sortOrder`: اتجاه الترتيب (`ASC` أو `DESC`)
+  * `page` (number, default: `1`): رقم الصفحة.
+  * `limit` (number, default: `20`, max: `100`): عدد العناصر في الصفحة.
+  * `search` (string, optional): بحث بالاسم (يدعم الاسم العربي الحالي، الإنجليزي، والأسماء البديلة والتاريخية). يدعم حماية الرموز الخاصة مثل `%` و `_`.
+  * `governorateId` (uuid, optional): فلترة حسب المحافظة.
+  * `sort` (enum: `name` | `createdAt` | `updatedAt`, default: `name`): حقل الترتيب.
+  * `order` (enum: `asc` | `desc`, default: `asc`): اتجاه الترتيب.
 
-### 2. إضافة قرية جديدة (Create Village)
+### 2. إضافة قرية جديدة
 * **المسار:** `POST /api/v1/villages`
 * **جسم الطلب (Request Body):**
 ```json
@@ -93,36 +108,47 @@ HTTP Request
   "governorateId": "10000000-0000-4000-8000-000000000001"
 }
 ```
+* **الحالة:** `201 Created`
 
-### 3. جلب تفاصيل قرية (Get Village by ID)
+### 3. جلب تفاصيل قرية بالمعرّف
 * **المسار:** `GET /api/v1/villages/:id`
-* **الرد (Response):** يعيد تفاصيل القرية، المحافظة، وقائمة بجميع الأسماء البديلة والتاريخية.
+* **الحالة:** `200 OK` (أو `404 Not Found`)
 
-### 4. تعديل قرية (Update Village)
-* **المسار:** `PUT /api/v1/villages/:id`
-* **جسم الطلب (Request Body):** يمكن تعديل أي من الحقول (`currentNameAr`, `currentNameEn`, `nameOrigin`, `governorateId`).
-
-### 5. حذف قرية (Delete Village)
-* **المسار:** `DELETE /api/v1/villages/:id`
-
----
-
-## 4. مسارات إدارة الأسماء البديلة والتاريخية (Village Names Management)
-* `POST /api/v1/villages/:villageId/names`: إضافة اسم بديل أو تاريخي (الأنواع: `ALTERNATIVE`, `HISTORICAL`, `TRANSLITERATION`, `FORMER`).
-* `GET /api/v1/villages/:villageId/names`: جلب جميع أسماء القرية.
-* `DELETE /api/v1/villages/:villageId/names/:nameId`: حذف اسم بديل/تاريخي.
-
----
-
-## 5. تشغيل واختبار المشروع محلياً
-```bash
-# 1. تشغيل بيئة Docker
-docker compose up -d
-
-# 2. تشغيل الـ Migrations والـ Seeders
-npm run db:migrate
-npm run db:seed
-
-# 3. تشغيل جميع الفحوصات (Unit & Integration)
-npm run test:village
+### 4. تعديل جزئي على بيانات قرية
+* **المسار:** `PATCH /api/v1/villages/:id`
+* **جسم الطلب (Request Body):** (يمكن إرسال حقل واحد على الأقل للتعديل الجزئي):
+```json
+{
+  "currentNameEn": "Sepphoris Village",
+  "nameOrigin": "توثيق تاريخي معدل"
+}
 ```
+* **الحالة:** `200 OK`
+
+### 5. حذف قرية
+* **المسار:** `DELETE /api/v1/villages/:id`
+* **الحالة:** `204 No Content`
+
+---
+
+## 4. مسارات إدارة الأسماء الإضافية والتاريخية (Village Names Management)
+
+* **جلب الأسماء الثانوية والتاريخية:** `GET /api/v1/villages/:id/names`
+* **إضافة اسم جديد (تاريخي، بديل، حرفي، قديم):** `POST /api/v1/villages/:id/names`
+  ```json
+  {
+    "name": "Sepphoris",
+    "language": "en",
+    "type": "HISTORICAL"
+  }
+  ```
+  *الأنواع المسموح بها في الإدارة:* `ALTERNATIVE`, `HISTORICAL`, `TRANSLITERATION`, `FORMER`.
+* **تعديل اسم:** `PATCH /api/v1/villages/:id/names/:nameId`
+* **حذف اسم:** `DELETE /api/v1/villages/:id/names/:nameId` (`204 No Content`)
+
+---
+
+## 5. نظام التتبع والتسجيل المركزي (Logging Infrastructure)
+* يحتوي التطبيق على Middleware موحد لتسجيل الطلبات `requestLogger` يولد معرّف فريد لكل طلب `x-request-id` ويرسله في ترويسة الاستجابة للربط والتتبع.
+* يسجل تلقائياً: وقت الطلب، المعرف، طريقة الطلب، المسار، كود الحالة، مدة التنفيذ بالملي ثانية.
+* **حماية البيانات الحساسة:** يقوم بتعقيم واستبدال أي قيم حساسة بـ `[REDACTED]` (مثل: `password`, `token`, `authorization`, `secret`).
