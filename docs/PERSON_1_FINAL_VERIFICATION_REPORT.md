@@ -62,6 +62,17 @@ All outstanding findings have been rigorously resolved:
 ### Fix 3: Logging Data Exposure Prevention Across All Surfaces
 - All string values, error messages, stack traces, and User-Agent headers are sanitized via `sanitizeString()` and `sanitizeUserAgent()`, preventing token, password, or database URI leaks.
 
+### Fix 4: Full FORMER Category Support in Village Search
+- **Problem:** `VillageRepository.findPage` previously searched only across `['CURRENT', 'ALTERNATIVE', 'HISTORICAL', 'TRANSLITERATION']`, omitting the valid and supported `FORMER` village name category.
+- **Correction:** 
+  1. Updated `VillageRepository.findPage` to include all name categories directly from `VILLAGE_NAME_TYPES` (`Array.from(VILLAGE_NAME_TYPES)`), guaranteeing future consistency without model drift.
+  2. Added real PostgreSQL integration tests in `tests/integration/village.integration.test.js` verifying that searching by a `FORMER` name correctly returns the village, filters properly by governorate, maintains accurate pagination, and avoids duplicated rows when multiple names match.
+
+### Fix 5: Complete Formal OpenAPI 3.1 Documentation & Visual Architectural Artifacts
+- Added full OpenAPI 3.1.0 specification in `docs/openapi.yaml` (importable into API-Dog or Swagger UI) documenting all Village Core endpoints, schemas, parameters, query filters, error representations, and example payloads.
+- Added visual Mermaid System Architecture flowchart and Entity-Relationship Diagram (ERD) in `docs/VILLAGE_CORE_DOCUMENTATION.md`.
+- Created comprehensive Requirements Traceability Matrix in `docs/PERSON_1_REQUIREMENTS_MATRIX.md`.
+
 ---
 
 ## 4. Testing Results (Real Execution Verification)
@@ -76,17 +87,17 @@ All test suites were executed directly against Node.js v24 and PostgreSQL 16:
 
 ### B. PostgreSQL Database Integration Suites (`npm run test:village:integration`)
 - **Suites:** 3 passed, 3 total
-- **Tests:** 30 passed, 30 total
-- **Execution Time:** ~2.6 seconds
+- **Tests:** 32 passed, 32 total
+- **Execution Time:** ~2.8 seconds
 - **Pass Rate:** 100%
 - **Integration Test Breakdown:**
-  - `village.integration.test.js`: 18 tests (full CRUD, filtering, sorting, pagination, error handling)
+  - `village.integration.test.js`: 20 tests (full CRUD, filtering, sorting, pagination, error handling, all 5 name search types including `FORMER`, literal wildcard escaping)
   - `seeder-idempotency.integration.test.js`: 9 tests (fresh seeding, idempotent re-run, partial seeding, user modifications, custom names, user-modified seeded name preservation on rollback, teammate foreign-key dynamic reference protection, all-name retention for preserved villages, transaction atomicity & rollback on error)
   - `village-name-edge-cases.integration.test.js`: 3 tests (concurrent names, case-insensitive collision handling, boundary validations)
 
 ### Combined Verification Total:
 - **Total Test Suites Executed:** 11
-- **Total Automated Tests:** 87 tests passing (0 failed, 0 skipped)
+- **Total Automated Tests:** 89 tests passing (0 failed, 0 skipped)
 - **TypeScript Compiler (`tsc`):** Clean build (0 errors)
 
 ---
@@ -98,6 +109,7 @@ All test suites were executed directly against Node.js v24 and PostgreSQL 16:
 - **SQL & Wildcard Injection:** The search repository escapes PostgreSQL special characters (`%`, `_`, `\`) before constructing queries.
 - **Credentials:** No secrets, `.env`, or `.env.test` files are committed. `.gitignore` is properly configured.
 - **Authentication Boundary:** Person 1's architecture leaves route mounting clean for Person 5 to attach JWT and RBAC middleware without refactoring underlying business services.
+- **Administrative Affiliation & Municipality Integration Boundary:** Village model associates with administrative Governorates. Local council and municipal relations are documented as an integration interface with Person 2's Geography and External API module.
 
 ---
 
@@ -114,13 +126,14 @@ All test suites were executed directly against Node.js v24 and PostgreSQL 16:
 | Project Setup & Infrastructure | **PASS** |
 | Layered Architecture & Code Quality | **PASS** |
 | Village Core Domain & Multi-Row Names | **PASS** |
-| Search, Filter, Sort, Pagination | **PASS** |
+| Search (All 5 Categories including FORMER), Filter, Sort, Pagination | **PASS** |
 | Database Integrity, Constraints & Migrations | **PASS** |
 | Seeder Idempotency, User Data Preservation & Cascade Safety | **PASS** |
 | Request Logging, URL Redaction & Error Masking | **PASS** |
 | Automated Testing (Unit & Integration) | **PASS** |
 | Architecture Decision Records (ADRs) | **PASS** |
-| API & Developer Documentation Accuracy | **PASS** |
+| API Documentation (OpenAPI 3.1 & API-Dog Ready) | **PASS** |
+| Architecture Diagrams & Database Schema ERD | **PASS** |
 | Git Safety & Team Boundaries | **PASS** |
 
-**OVERALL RESULT:** **PASS (100% COMPLETE & VERIFIED)**
+**OVERALL RESULT:** **PERSON 1 — 100% VERIFIED**

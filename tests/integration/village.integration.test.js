@@ -206,6 +206,7 @@ describe('Village Core integration', () => {
     ['ALTERNATIVE', 'Bir Zeit'],
     ['HISTORICAL', 'Berzethe'],
     ['TRANSLITERATION', 'Bir Zayt'],
+    ['FORMER', 'Old Birzeit Settlement'],
   ])('searches by %s names', async (type, name) => {
     const village = await createVillage();
     const addedName = await request(app)
@@ -219,6 +220,52 @@ describe('Village Core integration', () => {
 
     expect(response.status).toBe(200);
     expect(response.body.data.map((entry) => entry.id)).toContain(village.id);
+  });
+
+  it('searches by FORMER name with governorate filtering, pagination, and no duplicate villages when multiple names match', async () => {
+    const village = await createVillage({
+      currentNameAr: 'قرية نموذجية',
+      currentNameEn: 'Sample Village',
+      governorateId: governorateOneId,
+    });
+
+    // Add a FORMER name
+    await request(app)
+      .post(`/api/v1/villages/${village.id}/names`)
+      .send({ name: 'الاسم القديم البائد', language: 'ar', type: 'FORMER' });
+
+    // Add another name that also shares a common substring
+    await request(app)
+      .post(`/api/v1/villages/${village.id}/names`)
+      .send({ name: 'الاسم البديل القديم', language: 'ar', type: 'ALTERNATIVE' });
+
+    // Search for 'القديم' with governorate filter
+    const response = await request(app)
+      .get('/api/v1/villages')
+      .query({
+        search: 'القديم',
+        governorateId: governorateOneId,
+        page: 1,
+        limit: 10,
+      });
+
+    expect(response.status).toBe(200);
+    // Crucial: distinct verification - no duplicate village rows even though multiple names matched
+    expect(response.body.data).toHaveLength(1);
+    expect(response.body.data[0].id).toBe(village.id);
+    expect(response.body.pagination.totalItems).toBe(1);
+
+    // Search with a different governorate should return 0 results
+    const otherGovResponse = await request(app)
+      .get('/api/v1/villages')
+      .query({
+        search: 'القديم',
+        governorateId: governorateTwoId,
+      });
+
+    expect(otherGovResponse.status).toBe(200);
+    expect(otherGovResponse.body.data).toHaveLength(0);
+    expect(otherGovResponse.body.pagination.totalItems).toBe(0);
   });
 
   it.each([

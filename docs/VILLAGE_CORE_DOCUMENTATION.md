@@ -1,4 +1,4 @@
-# توثيق منصة قرMass - منصة المعرفة للقرى الفلسطينية (Qaryati Platform)
+# توثيق منصة قرية (Qaryati Platform) - منصة المعرفة للقرى الفلسطينية
 ## التوثيق الهندسي المعتمد للشخص الأول: إعداد المشروع وموديل القرى الأساسي (Project Setup & Village Core)
 
 ---
@@ -6,23 +6,38 @@
 ## 1. نظرة عامة على النظام والمعمارية (System Architecture)
 تم تصميم وتطوير النواة البرمجية للمشروع باتباع المعمارية الطبقية الصارمة (Strict Layered Clean Architecture) لضمان فصل المسؤوليات وتسهيل اختبار وصيانة الكود البرمجي:
 
-```
-HTTP Request
-     │
-     ▼
-[Routes] ──► [Zod Validators] ──► [Controllers]
-                                       │
-                                       ▼
-                                  [Services] (Business Logic & Transactions)
-                                       │
-                                       ▼
-                                [Repositories] (Data Access & Queries)
-                                       │
-                                       ▼
-                                [Sequelize ORM Models]
-                                       │
-                                       ▼
-                             [PostgreSQL 16 Database]
+```mermaid
+flowchart TD
+    Client["Client / Frontend / API-Dog / Postman"]
+    
+    subgraph SharedInfra["Shared Infrastructure & Middleware"]
+        ReqLogger["Request Logger & Correlation ID (x-request-id)"]
+        Sanitizer["Sensitive Data Redaction (sanitizeUrl, sanitizeString)"]
+        ErrorHandler["Centralized Error Handler"]
+    end
+
+    subgraph VillageCore["Village Core Module"]
+        Routes["Routes (/api/v1/villages)"]
+        Validators["Zod Validation Middleware"]
+        Controllers["Controllers (HTTP Status & Response Formatting)"]
+        Services["Services (Business Logic & Transactions)"]
+        Repositories["Repositories (Data Access & Raw SQL Sorting)"]
+        Models["Sequelize Models (Village, VillageName, Governorate)"]
+    end
+
+    DB[(PostgreSQL 16 Database)]
+
+    Client -->|HTTP Request| ReqLogger
+    ReqLogger --> Routes
+    Routes --> Validators
+    Validators --> Controllers
+    Controllers --> Services
+    Services --> Repositories
+    Repositories --> Models
+    Models --> DB
+
+    ErrorHandler -.->|Masks internal errors & formats error JSON| Client
+    ReqLogger -.-> Sanitizer
 ```
 
 ### بنية المجلدات المعتمدة (Folder Structure):
@@ -41,7 +56,53 @@ HTTP Request
 
 ---
 
-## 2. معايير الـ API الموحدة (Standard API Conventions)
+## 2. مخطط علاقات الكيانات في قاعدة البيانات (Entity-Relationship Diagram - ERD)
+
+```mermaid
+erDiagram
+    GOVERNORATES ||--o{ VILLAGES : "contains (1:N)"
+    VILLAGES ||--o{ VILLAGE_NAMES : "has_names (1:N)"
+
+    GOVERNORATES {
+        uuid id PK "Primary Key (Fixed UUID v4)"
+        string name_ar "Mandatory Arabic Governorate Name"
+        string name_en "Mandatory English Governorate Name"
+        timestamp created_at "Created Timestamp"
+        timestamp updated_at "Updated Timestamp"
+    }
+
+    VILLAGES {
+        uuid id PK "Primary Key (UUID v4)"
+        text name_origin "Documented Naming Origin / Etymology (Optional)"
+        uuid governorate_id FK "References governorates(id)"
+        timestamp created_at "Created Timestamp"
+        timestamp updated_at "Updated Timestamp"
+    }
+
+    VILLAGE_NAMES {
+        uuid id PK "Primary Key (UUID v4)"
+        uuid village_id FK "References villages(id) ON DELETE CASCADE"
+        string name "Village Name in given language & category"
+        string language "Language code (ar, en, etc.)"
+        string type "Enum: CURRENT, ALTERNATIVE, HISTORICAL, TRANSLITERATION, FORMER"
+        timestamp created_at "Created Timestamp"
+        timestamp updated_at "Updated Timestamp"
+    }
+```
+
+### القيود والفهارس الرئيسية (Constraints & Indexes):
+1. **قيد الاسم الحالي الواحد لكل لغة (One CURRENT Name per Village & Language):**
+   - مؤشر فريد جزئي: `UNIQUE (village_id, language) WHERE (type = 'CURRENT')`.
+2. **قيد عدم تكرار الاسم في نفس القرية واللغة والنوع:**
+   - مؤشر فريد مركب: `UNIQUE (village_id, language, type, LOWER(name))`.
+3. **تطبيع الأسماء والبحث السريع:**
+   - دعم البحث غير الحساس لحالة الأحرف باستخدام PostgreSQL `ILIKE` عبر كافة الفئات الـ 5: `CURRENT`, `ALTERNATIVE`, `HISTORICAL`, `TRANSLITERATION`, `FORMER`.
+4. **تكامل المحافظات مع جهاز الإحصاء المركزي الفلسطيني (PCBS):**
+   - 16 محافظة فلسطينية معرّفة بمعرفات UUID ثابتة وموثوقة.
+
+---
+
+## 3. معايير الـ API الموحدة (Standard API Conventions)
 
 ### كود الحالة واستجابة النجاح (Standard Success Response):
 * `200 OK`: للعمليات الناجحة (جلب، تعديل).
@@ -92,7 +153,7 @@ HTTP Request
 * **معاملات الاستعلام (Query Parameters):**
   * `page` (number, default: `1`): رقم الصفحة.
   * `limit` (number, default: `20`, max: `100`): عدد العناصر في الصفحة.
-  * `search` (string, optional): بحث بالاسم باستخدام مطابقة المقاطع غير الحساسة لحالة الأحرف (Case-insensitive Substring Matching via PostgreSQL `ILIKE`). يدعم البحث عبر الاسم العربي الحالي، الإنجليزي، والأسماء البديلة والتاريخية، مع حماية وهروب كامل للرموز الخاصة (`%`, `_`, `\`).
+  * `search` (string, optional): بحث بالاسم باستخدام مطابقة المقاطع غير الحساسة لحالة الأحرف (Case-insensitive Substring Matching via PostgreSQL `ILIKE`). يدعم البحث عبر كافة فئات الأسماء الخمس المعتمدة (الاسم العربي الحالي، الإنجليزي الحالي، الأسماء البديلة، الأسماء التاريخية، النقحرة الصوتية، والأسماء القديمة/السابقة: `CURRENT`, `ALTERNATIVE`, `HISTORICAL`, `TRANSLITERATION`, `FORMER`)، مع حماية وهروب كامل للرموز الخاصة (`%`, `_`, `\`).
   * `governorateId` (uuid, optional): فلترة حسب المحافظة.
   * `sort` (enum: `name` | `createdAt` | `updatedAt`, default: `name`): حقل الترتيب.
   * `order` (enum: `asc` | `desc`, default: `asc`): اتجاه الترتيب.
