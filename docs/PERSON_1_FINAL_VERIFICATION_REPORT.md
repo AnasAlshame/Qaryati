@@ -59,8 +59,10 @@ All outstanding findings have been rigorously resolved:
   1. The `up()` function tracks `existingCurrentLanguageSet` by composite key `${village_id}:${language}`.
   2. For any candidate `CURRENT` name, if the village already possesses a `CURRENT` name for that language (regardless of what text the user updated it to), insertion is skipped, preserving user modifications intact.
 
-### Fix 3: Logging Data Exposure Prevention Across All Surfaces
-- All string values, error messages, stack traces, and User-Agent headers are sanitized via `sanitizeString()` and `sanitizeUserAgent()`, preventing token, password, or database URI leaks.
+### Fix 3: Logging Data Exposure Prevention Across Surfaces
+- The application implements a custom zero-dependency structured JSON logger (`src/utils/logger.ts`) supporting standard levels (`debug`, `info`, `warn`, `error`), correlation tracing via bounded, sanitized `x-request-id`, and timing metrics.
+- All query parameters (`sanitizeUrl`), error messages, stack traces (`sanitizeString`), and User-Agent headers (`sanitizeUserAgent`) undergo sanitization against credential and sensitive token patterns.
+- Stack traces are suppressed in production environments, masking internal SQL and framework details from client responses.
 
 ### Fix 4: Full FORMER Category Support in Village Search
 - **Problem:** `VillageRepository.findPage` previously searched only across `['CURRENT', 'ALTERNATIVE', 'HISTORICAL', 'TRANSLITERATION']`, omitting the valid and supported `FORMER` village name category.
@@ -68,8 +70,9 @@ All outstanding findings have been rigorously resolved:
   1. Updated `VillageRepository.findPage` to include all name categories directly from `VILLAGE_NAME_TYPES` (`Array.from(VILLAGE_NAME_TYPES)`), guaranteeing future consistency without model drift.
   2. Added real PostgreSQL integration tests in `tests/integration/village.integration.test.js` verifying that searching by a `FORMER` name correctly returns the village, filters properly by governorate, maintains accurate pagination, and avoids duplicated rows when multiple names match.
 
-### Fix 5: Complete Formal OpenAPI 3.1 Documentation & Visual Architectural Artifacts
-- Added full OpenAPI 3.1.0 specification in `docs/openapi.yaml` (importable into API-Dog or Swagger UI) documenting all Village Core endpoints, schemas, parameters, query filters, error representations, and example payloads.
+### Fix 5: Complete Formal OpenAPI 3.1 Documentation & Real Parser Validation
+- Added complete OpenAPI 3.1.0 specification in `docs/openapi.yaml` documenting all 10 Village Core and Health endpoints, operations (`operationId`), query filters, Zod-aligned constraints (1–255 name lengths, 5000 max `nameOrigin`, OpenAPI 3.1 nullable arrays `[string, 'null']`), and `{ success, data, pagination }` envelopes.
+- Validated via official `@stoplight/spectral-core` (with `@stoplight/spectral-rulesets` OAS) in `tests/openapi-contract.test.js` with **0 errors and 0 warnings**, verified local `$ref` resolution, and confirmed negative fixture rejection.
 - Added visual Mermaid System Architecture flowchart and Entity-Relationship Diagram (ERD) in `docs/VILLAGE_CORE_DOCUMENTATION.md`.
 - Created comprehensive Requirements Traceability Matrix in `docs/PERSON_1_REQUIREMENTS_MATRIX.md`.
 
@@ -81,10 +84,10 @@ All test suites were executed directly against Node.js v24 and PostgreSQL 16:
 
 ### A. Unit & HTTP Test Suites (`npm test`)
 - **Suites:** 9 passed, 9 total
-- **Tests:** 61 passed, 61 total
+- **Tests:** 65 passed, 65 total
 - **Execution Time:** ~1.6 seconds
 - **Pass Rate:** 100%
-- **Includes:** OpenAPI 3.1 Contract & Consistency Verification (`tests/openapi-contract.test.js`)
+- **Includes:** OpenAPI 3.1 Standards-Compliant Parser & Contract Verification (`tests/openapi-contract.test.js` - 8 tests verifying YAML parse, Spectral OAS ruleset, $ref resolution, operation IDs, Zod constraint parity, response envelopes, auth boundary, and negative fixture failure).
 
 ### B. PostgreSQL Database Integration Suites (`npm run test:village:integration`)
 - **Suites:** 3 passed, 3 total
@@ -98,7 +101,7 @@ All test suites were executed directly against Node.js v24 and PostgreSQL 16:
 
 ### Combined Verification Total:
 - **Total Test Suites Executed:** 12
-- **Total Automated Tests:** 93 tests passing (0 failed, 0 skipped)
+- **Total Automated Tests:** 97 tests passing (0 failed, 0 skipped)
 - **TypeScript Compiler (`tsc`):** Clean build (0 errors)
 
 ---

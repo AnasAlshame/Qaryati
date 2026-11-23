@@ -6,6 +6,9 @@ info:
     Qaryati is an API-centric backend platform for organizing reliable, structured information about Palestinian villages.
     This OpenAPI 3.1.0 specification documents the Village Core and Shared Infrastructure endpoints implemented by Person 1
     (Project Setup + Village Core) for the Advanced Software Engineering Course (Fall 2026, Dr. Amjad AbuHassan).
+  contact:
+    name: Qaryati Engineering Team (Person 1 - Village Core)
+    url: https://github.com/AnasAlshame/Qaryati
 servers:
   - url: http://localhost:3000
     description: Local Docker / Development Server
@@ -23,6 +26,7 @@ tags:
 paths:
   /api/v1/health:
     get:
+      operationId: getHealth
       tags:
         - Health
       summary: Health check and service readiness
@@ -61,6 +65,7 @@ paths:
 
   /api/v1/villages:
     post:
+      operationId: createVillage
       tags:
         - Villages
       summary: Create a new village entity
@@ -88,6 +93,7 @@ paths:
           $ref: '#/components/responses/ConflictError'
 
     get:
+      operationId: listVillages
       tags:
         - Villages
       summary: List villages with search, filter, sort, and pagination
@@ -150,9 +156,11 @@ paths:
 
   /api/v1/villages/{id}:
     get:
+      operationId: getVillageById
       tags:
         - Villages
       summary: Retrieve village by ID
+      description: Retrieves complete village entity details including administrative governorate and all normalized name records.
       parameters:
         - name: id
           in: path
@@ -174,6 +182,7 @@ paths:
           $ref: '#/components/responses/NotFoundError'
 
     patch:
+      operationId: updateVillage
       tags:
         - Villages
       summary: Partially update village
@@ -207,9 +216,11 @@ paths:
           $ref: '#/components/responses/ConflictError'
 
     delete:
+      operationId: deleteVillage
       tags:
         - Villages
       summary: Delete village by ID
+      description: Deletes an existing village entity and cascades deletion to owned secondary name records.
       parameters:
         - name: id
           in: path
@@ -228,9 +239,11 @@ paths:
 
   /api/v1/villages/{id}/names:
     get:
+      operationId: listVillageNames
       tags:
         - Village Names
       summary: List all names for a village
+      description: Retrieves all current, alternative, historical, transliterated, and former names associated with the specified village.
       parameters:
         - name: id
           in: path
@@ -263,6 +276,7 @@ paths:
           $ref: '#/components/responses/NotFoundError'
 
     post:
+      operationId: createVillageName
       tags:
         - Village Names
       summary: Add secondary/historical name to a village
@@ -306,9 +320,11 @@ paths:
 
   /api/v1/villages/{id}/names/{nameId}:
     patch:
+      operationId: updateVillageName
       tags:
         - Village Names
       summary: Update a secondary village name
+      description: Updates the text, language, or category of an existing secondary/historical village name.
       parameters:
         - name: id
           in: path
@@ -354,6 +370,7 @@ paths:
           $ref: '#/components/responses/ConflictError'
 
     delete:
+      operationId: deleteVillageName
       tags:
         - Village Names
       summary: Delete a secondary village name
