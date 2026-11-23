@@ -116,7 +116,32 @@ describe('Village Seeder Idempotency, Collisions, and Partial Rerun Integration'
     expect(await VillageName.count()).toBe(18);
   });
 
-  it('6. safely rolls back while preserving user custom names on demo villages and user villages', async () => {
+  it('6. preserves user-modified seeded name records on rollback and retains the parent village', async () => {
+    await villageSeeder.up(sequelize.getQueryInterface());
+
+    const attilId = '20000000-0000-4000-8000-000000000005';
+    const translitNameId = '30000000-0000-4000-8000-000500000003';
+
+    // User modified a seeded name record (e.g. edited spelling from '‘Attil' to 'Attil-West')
+    await VillageName.update(
+      { name: 'Attil-West' },
+      { where: { id: translitNameId } },
+    );
+
+    // Execute seeder down()
+    await villageSeeder.down(sequelize.getQueryInterface());
+
+    // Because the seeded record was modified by a user, it must NOT be deleted!
+    const modifiedName = await VillageName.findByPk(translitNameId);
+    expect(modifiedName).not.toBeNull();
+    expect(modifiedName.name).toBe('Attil-West');
+
+    // And because Attil contains this preserved user-modified name, the village itself must be preserved!
+    const attilVillage = await Village.findByPk(attilId);
+    expect(attilVillage).not.toBeNull();
+  });
+
+  it('7. safely rolls back while preserving user custom names on demo villages and user villages', async () => {
     await villageSeeder.up(sequelize.getQueryInterface());
 
     const sebastiaId = '20000000-0000-4000-8000-000000000004';
@@ -146,7 +171,7 @@ describe('Village Seeder Idempotency, Collisions, and Partial Rerun Integration'
     // Execute seeder down()
     await villageSeeder.down(sequelize.getQueryInterface());
 
-    // 1. Only demonstration names owned by the seeder should be deleted
+    // 1. Only unmodified demonstration names owned by the seeder should be deleted
     // 2. Demonstration villages that have NO user data are safely deleted
     // 3. Sebastia must be PRESERVED because it contains user's custom name!
     const sebastiaVillage = await Village.findByPk(sebastiaId);
@@ -160,12 +185,48 @@ describe('Village Seeder Idempotency, Collisions, and Partial Rerun Integration'
     const userVillageFound = await Village.findByPk(customVillage.id);
     expect(userVillageFound).not.toBeNull();
 
-    // 5. Verify the other 4 unaugmented demo villages were safely removed
+    // 5. Verify unaugmented demo villages were safely removed
     const remainingVillages = await Village.findAll();
     const remainingIds = remainingVillages.map((v) => v.id);
     expect(remainingIds).toContain(sebastiaId);
     expect(remainingIds).toContain(customVillage.id);
     expect(remainingIds).not.toContain('20000000-0000-4000-8000-000000000001'); // Arraba removed
     expect(remainingIds).not.toContain('20000000-0000-4000-8000-000000000002'); // Deir Yassin removed
+  });
+
+  it('8. dynamically checks and preserves demo villages if future teammate tables reference them', async () => {
+    await villageSeeder.up(sequelize.getQueryInterface());
+
+    // Simulate a future teammate table referencing "villages" (e.g. population_records or geography)
+    await sequelize.query(`
+      CREATE TABLE IF NOT EXISTS "mock_teammate_records" (
+        "id" UUID PRIMARY KEY,
+        "village_id" UUID REFERENCES "villages"("id") ON DELETE CASCADE,
+        "detail" TEXT
+      );
+    `);
+
+    const einKaremId = '20000000-0000-4000-8000-000000000003';
+    await sequelize.query(`
+      INSERT INTO "mock_teammate_records" ("id", "village_id", "detail")
+      VALUES ('77000000-0000-4000-8000-000000000001', '${einKaremId}', 'Teammate Population Data');
+    `);
+
+    try {
+      // Execute seeder down()
+      await villageSeeder.down(sequelize.getQueryInterface());
+
+      // Ein Karem must NOT be deleted because it is referenced by a teammate table!
+      const einKarem = await Village.findByPk(einKaremId);
+      expect(einKarem).not.toBeNull();
+
+      // The teammate record must remain intact!
+      const [teammateRow] = await sequelize.query(`
+        SELECT * FROM "mock_teammate_records" WHERE "village_id" = '${einKaremId}';
+      `);
+      expect(teammateRow).toHaveLength(1);
+    } finally {
+      await sequelize.query('DROP TABLE IF EXISTS "mock_teammate_records" CASCADE;');
+    }
   });
 });
