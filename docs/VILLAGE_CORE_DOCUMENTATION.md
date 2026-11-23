@@ -34,9 +34,9 @@ HTTP Request
 * `src/routes/`: تعريف المسارات وتوجيه الطلبات عبر الـ Middlewares (`village.routes.ts`, `health.routes.ts`, `index.ts`).
 * `src/validators/`: التحقق الدقيق من صحة المدخلات باستخدام Zod (`village.validator.ts`, `common.validator.ts`).
 * `src/middleware/`: المعالجة المركزية للأخطاء والمسارات غير المعرفة والتحقق (`error-handler.ts`, `not-found.ts`, `validate-request.ts`).
-* `src/utils/`: أدوات مساعدة ونظام التسجيل المركزي (`logger.ts`, `api-response.ts`, `async-handler.ts`).
+* `src/utils/`: أدوات مساعدة ونظام التسجيل المركزي وحماية البيانات الحساسة (`logger.ts`, `api-response.ts`, `async-handler.ts`).
 * `migrations/`: ملفات بناء وتعديل جداول قاعدة البيانات بأسلوب تسلسلي غير قابل للكسر.
-* `seeders/`: بذور البيانات الأولية (المحافظات الفلسطينية والقرى النموذجية).
+* `seeders/`: بذور البيانات الأولية (المحافظات الفلسطينية الـ 16 والقرى النموذجية المتوافقة إدارياً مع تصنيف PCBS).
 * `tests/`: اختبارات الوحدة (Unit Tests)، اختبارات HTTP، واختبارات التكامل مع قاعدة بيانات حقيقية (Integration Tests).
 
 ---
@@ -92,7 +92,7 @@ HTTP Request
 * **معاملات الاستعلام (Query Parameters):**
   * `page` (number, default: `1`): رقم الصفحة.
   * `limit` (number, default: `20`, max: `100`): عدد العناصر في الصفحة.
-  * `search` (string, optional): بحث بالاسم (يدعم الاسم العربي الحالي، الإنجليزي، والأسماء البديلة والتاريخية). يدعم حماية الرموز الخاصة مثل `%` و `_`.
+  * `search` (string, optional): بحث بالاسم باستخدام مطابقة المقاطع غير الحساسة لحالة الأحرف (Case-insensitive Substring Matching via PostgreSQL `ILIKE`). يدعم البحث عبر الاسم العربي الحالي، الإنجليزي، والأسماء البديلة والتاريخية، مع حماية وهروب كامل للرموز الخاصة (`%`, `_`, `\`).
   * `governorateId` (uuid, optional): فلترة حسب المحافظة.
   * `sort` (enum: `name` | `createdAt` | `updatedAt`, default: `name`): حقل الترتيب.
   * `order` (enum: `asc` | `desc`, default: `asc`): اتجاه الترتيب.
@@ -102,9 +102,9 @@ HTTP Request
 * **جسم الطلب (Request Body):**
 ```json
 {
-  "currentNameAr": "صفورية",
-  "currentNameEn": "Saffuriya",
-  "nameOrigin": "من الكلمة السريانية صفرا وتعني الصباح والجمال وعصفور الجليل.",
+  "currentNameAr": "عرابة",
+  "currentNameEn": "Arraba",
+  "nameOrigin": "من السريانية عَرّابَا وتعني البرية أو المنطقة الخصبة.",
   "governorateId": "10000000-0000-4000-8000-000000000001"
 }
 ```
@@ -119,7 +119,7 @@ HTTP Request
 * **جسم الطلب (Request Body):** (يمكن إرسال حقل واحد على الأقل للتعديل الجزئي):
 ```json
 {
-  "currentNameEn": "Sepphoris Village",
+  "currentNameEn": "Arrabah",
   "nameOrigin": "توثيق تاريخي معدل"
 }
 ```
@@ -137,8 +137,8 @@ HTTP Request
 * **إضافة اسم جديد (تاريخي، بديل، حرفي، قديم):** `POST /api/v1/villages/:id/names`
   ```json
   {
-    "name": "Sepphoris",
-    "language": "en",
+    "name": "السامرة",
+    "language": "ar",
     "type": "HISTORICAL"
   }
   ```
@@ -148,7 +148,11 @@ HTTP Request
 
 ---
 
-## 5. نظام التتبع والتسجيل المركزي (Logging Infrastructure)
-* يحتوي التطبيق على Middleware موحد لتسجيل الطلبات `requestLogger` يولد معرّف فريد لكل طلب `x-request-id` ويرسله في ترويسة الاستجابة للربط والتتبع.
-* يسجل تلقائياً: وقت الطلب، المعرف، طريقة الطلب، المسار، كود الحالة، مدة التنفيذ بالملي ثانية.
-* **حماية البيانات الحساسة:** يقوم بتعقيم واستبدال أي قيم حساسة بـ `[REDACTED]` (مثل: `password`, `token`, `authorization`, `secret`).
+## 5. نظام التتبع والتسجيل والأمان (Logging & Security Infrastructure)
+* **التحقق من Request ID وحدود الثقة:** يقوم Middleware بتدقيق ترويسة `x-request-id` القادمة من العميل؛ حيث يقبل فقط المعرفات الآمنة المقيدة بطول أقصى 128 حرفاً وتتكون من أحرف وأرقام ورموز آمنة، بينما يرفض الحروف الخاصة والمسافات ومحاولات حقن CR/LF ويولد بدلاً منها معرّف UUID آمن.
+* **حجب وتعقيم البيانات الحساسة (Redaction):**
+  * تعقيم الروابط `sanitizeUrl`: يتم فحص معاملات الاستعلام (Query Parameters) واستبدال أي قيم حساسة (مثل: `password`, `token`, `access_token`, `refresh_token`, `authorization`, `secret`, `api_key`, `jwt`) بالقيمة `[REDACTED]` مع الحفاظ على المعاملات الآمنة.
+  * تعقيم الكائنات `sanitizeLogData`: حجب كامل للحقول الحساسة مع معالجة الكائنات الدائرية `[CIRCULAR]`.
+* **قاعدة البيانات والاتساق:**
+  - تطبيع الأسماء وفهرسة الحالات غير الحساسة للأحرف عبر PostgreSQL Functional Index.
+  - ضمان اتساق عدم التكرار على مستوى المعاملات `SERIALIZABLE` مع فحص الازدواجية في المحافظة الواحدة.

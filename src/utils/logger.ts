@@ -3,35 +3,116 @@ import { randomUUID } from 'node:crypto';
 
 export type LogLevel = 'debug' | 'info' | 'warn' | 'error';
 
-const SENSITIVE_KEYS = new Set([
+/**
+ * Standard sensitive parameter and object keys to redact everywhere in logs.
+ */
+const SENSITIVE_KEY_PATTERNS = [
   'password',
   'token',
+  'access_token',
+  'accesstoken',
+  'refresh_token',
+  'refreshtoken',
   'authorization',
   'secret',
-  'refreshtoken',
-  'accesstoken',
-  'jwt',
-  'apikey',
+  'client_secret',
+  'clientsecret',
   'api_key',
+  'apikey',
+  'jwt',
   'db_password',
-]);
+];
 
-export function sanitizeLogData(data: unknown): unknown {
+const SENSITIVE_KEY_SET = new Set(SENSITIVE_KEY_PATTERNS.map((k) => k.toLowerCase()));
+
+/**
+ * Checks if a key name matches any known sensitive variation.
+ */
+function isSensitiveKey(key: string): boolean {
+  const normalized = key.toLowerCase().replace(/[-_]/g, '');
+  if (SENSITIVE_KEY_SET.has(key.toLowerCase())) return true;
+  for (const pattern of SENSITIVE_KEY_PATTERNS) {
+    if (normalized === pattern.replace(/[-_]/g, '')) return true;
+  }
+  return false;
+}
+
+/**
+ * Deep sanitization for objects, handling nested objects, arrays, and avoiding circular references.
+ */
+export function sanitizeLogData(data: unknown, seen = new WeakSet<object>()): unknown {
   if (data === null || data === undefined) return data;
   if (typeof data !== 'object') return data;
-  if (Array.isArray(data)) return data.map(sanitizeLogData);
+
+  if (seen.has(data as object)) {
+    return '[CIRCULAR]';
+  }
+  seen.add(data as object);
+
+  if (Array.isArray(data)) {
+    return data.map((item) => sanitizeLogData(item, seen));
+  }
 
   const sanitized: Record<string, unknown> = {};
   for (const [key, value] of Object.entries(data as Record<string, unknown>)) {
-    if (SENSITIVE_KEYS.has(key.toLowerCase())) {
+    if (isSensitiveKey(key)) {
       sanitized[key] = '[REDACTED]';
     } else if (typeof value === 'object' && value !== null) {
-      sanitized[key] = sanitizeLogData(value);
+      sanitized[key] = sanitizeLogData(value, seen);
     } else {
       sanitized[key] = value;
     }
   }
   return sanitized;
+}
+
+/**
+ * Redacts sensitive query parameters from URL strings while preserving safe query parameters.
+ */
+export function sanitizeUrl(rawUrl: string): string {
+  if (!rawUrl || typeof rawUrl !== 'string') return rawUrl;
+
+  try {
+    // Parse URL relative to a dummy base to handle path-only strings
+    const dummyBase = 'http://localhost';
+    const parsed = new URL(rawUrl, dummyBase);
+
+    let modified = false;
+    const entries = Array.from(parsed.searchParams.entries());
+    for (const [key] of entries) {
+      if (isSensitiveKey(key)) {
+        parsed.searchParams.set(key, '[REDACTED]');
+        modified = true;
+      }
+    }
+
+    if (!modified) return rawUrl;
+
+    // Decode URI components in query string so '[REDACTED]' renders cleanly instead of '%5BREDACTED%5D'
+    const searchDecoded = decodeURIComponent(parsed.search);
+    return `${parsed.pathname}${searchDecoded}${parsed.hash}`;
+  } catch {
+    // Fallback if URL parsing fails: strip query string completely for safety
+    const queryIndex = rawUrl.indexOf('?');
+    return queryIndex !== -1 ? rawUrl.slice(0, queryIndex) : rawUrl;
+  }
+}
+
+/**
+ * Validates and normalizes request ID from client headers.
+ * Accepts safe trace identifiers (alphanumeric, dashes, underscores, max length 128).
+ * Disallows control characters, spaces, and CR/LF injection.
+ */
+const SAFE_REQUEST_ID_REGEX = /^[A-Za-z0-9_\-:.]{1,128}$/;
+
+export function normalizeRequestId(incomingId: unknown): string {
+  if (typeof incomingId === 'string') {
+    const trimmed = incomingId.trim();
+    if (SAFE_REQUEST_ID_REGEX.test(trimmed)) {
+      return trimmed;
+    }
+  }
+  return randomUUID();
 }
 
 export interface LogEntry {
@@ -58,7 +139,6 @@ class Logger {
   private currentLevel: LogLevel = (process.env.LOG_LEVEL as LogLevel) || 'info';
 
   private shouldLog(level: LogLevel): boolean {
-    // In test environment, suppress routine logs unless explicitly requested
     if (process.env.NODE_ENV === 'test' && !process.env.ENABLE_TEST_LOGS) {
       return false;
     }
@@ -115,7 +195,7 @@ export const logger = new Logger();
 
 export const requestLogger = (req: Request, res: Response, next: NextFunction): void => {
   const incomingId = req.header('x-request-id');
-  const requestId = (incomingId && incomingId.trim().length > 0) ? incomingId : randomUUID();
+  const requestId = normalizeRequestId(incomingId);
   req.id = requestId;
   res.setHeader('x-request-id', requestId);
 
@@ -124,23 +204,27 @@ export const requestLogger = (req: Request, res: Response, next: NextFunction): 
   res.on('finish', () => {
     const elapsedHrTime = process.hrtime(startHrTime);
     const durationMs = (elapsedHrTime[0] * 1000 + elapsedHrTime[1] / 1e6).toFixed(2);
+    const rawUrl = req.originalUrl || req.url;
+    const safeUrl = sanitizeUrl(rawUrl);
 
     const logPayload = {
       requestId,
       method: req.method,
-      url: req.originalUrl || req.url,
+      url: safeUrl,
       statusCode: res.statusCode,
       durationMs: Number(durationMs),
       ip: req.ip,
       userAgent: req.get('user-agent'),
     };
 
+    const logMsg = `HTTP ${req.method} ${safeUrl} ${res.statusCode}`;
+
     if (res.statusCode >= 500) {
-      logger.error(`HTTP ${req.method} ${req.originalUrl || req.url} ${res.statusCode}`, undefined, logPayload);
+      logger.error(logMsg, undefined, logPayload);
     } else if (res.statusCode >= 400) {
-      logger.warn(`HTTP ${req.method} ${req.originalUrl || req.url} ${res.statusCode}`, logPayload);
+      logger.warn(logMsg, logPayload);
     } else {
-      logger.info(`HTTP ${req.method} ${req.originalUrl || req.url} ${res.statusCode}`, logPayload);
+      logger.info(logMsg, logPayload);
     }
   });
 

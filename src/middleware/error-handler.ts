@@ -1,6 +1,6 @@
 import type { ErrorRequestHandler } from 'express';
 import { AppError } from '../errors/app-error';
-import { logger } from '../utils/logger';
+import { logger, sanitizeUrl } from '../utils/logger';
 
 interface DatabaseError extends Error {
   parent?: { code?: string };
@@ -20,7 +20,7 @@ export const errorHandler: ErrorRequestHandler = (error: DatabaseError, req, res
   if (!isOperational) {
     logger.error('Unhandled internal server error', error, {
       requestId: req.id,
-      url: req.originalUrl,
+      url: sanitizeUrl(req.originalUrl || req.url),
       method: req.method,
     });
   }

@@ -1,22 +1,25 @@
 'use strict';
 
-// Seed sample Palestinian villages across governorates with their current and historical names.
+// Demonstration Seed Data for Palestinian Villages across Palestinian Central Bureau
+// of Statistics (PCBS) Contemporary Governorates.
+// NOTE: Administrative affiliations reflect the contemporary PCBS governorate classifications
+// established in the project's relational database.
 const SAMPLE_VILLAGES = [
   {
     id: '20000000-0000-4000-8000-000000000001',
-    name_origin: 'من الكلمة الآرامية والسريانية (صفرا) وتعني الصباح والجمال وعصفور الجليل.',
-    governorate_id: '10000000-0000-4000-8000-000000000001', // Jenin
+    name_origin: 'من السريانية (عَرّابَا) وتعني البرية أو المنطقة الخصبة، وتشتهر بزراعة الزيتون والتاريخ العريق لقصور آل عبد الهادي.',
+    governorate_id: '10000000-0000-4000-8000-000000000001', // Jenin Governorate
     names: [
-      { name: 'صفورية', language: 'ar', type: 'CURRENT' },
-      { name: 'Saffuriya', language: 'en', type: 'CURRENT' },
-      { name: 'Sepphoris', language: 'en', type: 'HISTORICAL' },
-      { name: 'Diocaesarea', language: 'en', type: 'HISTORICAL' },
+      { name: 'عرابة', language: 'ar', type: 'CURRENT' },
+      { name: 'Arraba', language: 'en', type: 'CURRENT' },
+      { name: 'Arrabah', language: 'en', type: 'TRANSLITERATION' },
+      { name: 'Arabbah', language: 'en', type: 'ALTERNATIVE' },
     ],
   },
   {
     id: '20000000-0000-4000-8000-000000000002',
-    name_origin: 'نسبة إلى الشيخ ياسين الذي يوجد ضريحه في جامع القرية القديم.',
-    governorate_id: '10000000-0000-4000-8000-000000000009', // Jerusalem
+    name_origin: 'نسبة إلى الشيخ ياسين الذي يوجد ضريحه ومقامه في القرية، وتتميز بتاريخها الوطني العريق في غرب القدس.',
+    governorate_id: '10000000-0000-4000-8000-000000000009', // Jerusalem Governorate
     names: [
       { name: 'دير ياسين', language: 'ar', type: 'CURRENT' },
       { name: 'Deir Yassin', language: 'en', type: 'CURRENT' },
@@ -25,8 +28,8 @@ const SAMPLE_VILLAGES = [
   },
   {
     id: '20000000-0000-4000-8000-000000000003',
-    name_origin: 'تعني نبع الكرم، وهي قرية تاريخية تشتهر بينابيعها وبساتين الزيتون والعنب.',
-    governorate_id: '10000000-0000-4000-8000-000000000009', // Jerusalem
+    name_origin: 'تعني نبع الكرم، وهي قرية تاريخية في محافظة القدس تشتهر بينابيعها وبساتين الزيتون والعنب.',
+    governorate_id: '10000000-0000-4000-8000-000000000009', // Jerusalem Governorate
     names: [
       { name: 'عين كارم', language: 'ar', type: 'CURRENT' },
       { name: 'Ein Karem', language: 'en', type: 'CURRENT' },
@@ -35,24 +38,24 @@ const SAMPLE_VILLAGES = [
   },
   {
     id: '20000000-0000-4000-8000-000000000004',
-    name_origin: 'سماها هيرودس سبسطية تكريماً للإمبراطور الروماني أوغسطس، وكانت تسمى السامرة قديماً.',
-    governorate_id: '10000000-0000-4000-8000-000000000004', // Nablus
+    name_origin: 'سماها هيرودس سبسطية تكريماً للإمبراطور الروماني أوغسطس (سيباستوس باليونانية)، وكانت تسمى السامرة قديماً.',
+    governorate_id: '10000000-0000-4000-8000-000000000004', // Nablus Governorate
     names: [
       { name: 'سبسطية', language: 'ar', type: 'CURRENT' },
       { name: 'Sebastia', language: 'en', type: 'CURRENT' },
       { name: 'السامرة', language: 'ar', type: 'HISTORICAL' },
       { name: 'Samaria', language: 'en', type: 'HISTORICAL' },
+      { name: 'Sebaste', language: 'en', type: 'HISTORICAL' },
     ],
   },
   {
     id: '20000000-0000-4000-8000-000000000005',
-    name_origin: 'اسم كنعاني قديم من مدينة دور الكنعانية، والطنطورة تعني التل أو القمة العالية.',
-    governorate_id: '10000000-0000-4000-8000-000000000003', // Tulkarm
+    name_origin: 'اسم كنعاني قديم يعني شجرة الزيتون أو التوت، وتعد من أعرق قرى غرب طولكرم تشتهر بأراضيها الزراعية الخصبة.',
+    governorate_id: '10000000-0000-4000-8000-000000000003', // Tulkarm Governorate
     names: [
-      { name: 'الطنطورة', language: 'ar', type: 'CURRENT' },
-      { name: 'Al-Tantura', language: 'en', type: 'CURRENT' },
-      { name: 'دور الكنعانية', language: 'ar', type: 'HISTORICAL' },
-      { name: 'Dora', language: 'en', type: 'HISTORICAL' },
+      { name: 'عتيل', language: 'ar', type: 'CURRENT' },
+      { name: 'Attil', language: 'en', type: 'CURRENT' },
+      { name: '‘Attil', language: 'en', type: 'TRANSLITERATION' },
     ],
   },
 ];
@@ -61,35 +64,48 @@ module.exports = {
   async up(queryInterface) {
     const now = new Date();
 
-    const villageRows = SAMPLE_VILLAGES.map((v) => ({
-      id: v.id,
-      name_origin: v.name_origin,
-      governorate_id: v.governorate_id,
-      created_at: now,
-      updated_at: now,
-    }));
+    // Check if records already exist to ensure idempotency and avoid duplicate key errors
+    const existing = await queryInterface.sequelize.query(
+      'SELECT id FROM "villages" WHERE id IN (:ids)',
+      {
+        replacements: { ids: SAMPLE_VILLAGES.map((v) => v.id) },
+        type: queryInterface.sequelize.QueryTypes.SELECT,
+      },
+    );
+    const existingIds = new Set(existing.map((row) => row.id));
 
-    await queryInterface.bulkInsert('villages', villageRows);
+    const villagesToInsert = SAMPLE_VILLAGES.filter((v) => !existingIds.has(v.id));
+    if (villagesToInsert.length > 0) {
+      const villageRows = villagesToInsert.map((v) => ({
+        id: v.id,
+        name_origin: v.name_origin,
+        governorate_id: v.governorate_id,
+        created_at: now,
+        updated_at: now,
+      }));
 
-    const nameRows = [];
-    let nameIndex = 1;
-    for (const v of SAMPLE_VILLAGES) {
-      for (const n of v.names) {
-        const hex = nameIndex.toString().padStart(12, '0');
-        nameRows.push({
-          id: `30000000-0000-4000-8000-${hex}`,
-          village_id: v.id,
-          name: n.name,
-          language: n.language,
-          type: n.type,
-          created_at: now,
-          updated_at: now,
-        });
-        nameIndex++;
+      await queryInterface.bulkInsert('villages', villageRows);
+
+      const nameRows = [];
+      let nameIndex = 1;
+      for (const v of villagesToInsert) {
+        for (const n of v.names) {
+          const hex = nameIndex.toString().padStart(12, '0');
+          nameRows.push({
+            id: `30000000-0000-4000-8000-${hex}`,
+            village_id: v.id,
+            name: n.name,
+            language: n.language,
+            type: n.type,
+            created_at: now,
+            updated_at: now,
+          });
+          nameIndex++;
+        }
       }
-    }
 
-    await queryInterface.bulkInsert('village_names', nameRows);
+      await queryInterface.bulkInsert('village_names', nameRows);
+    }
   },
 
   async down(queryInterface) {
