@@ -46,7 +46,7 @@ describe('Village Seeder Idempotency, Collisions, and Partial Rerun Integration'
   });
 
   it('3. handles partial rerun with only some villages present without UUID collisions', async () => {
-    // Insert only village 1 manually
+    // Insert all villages
     await villageSeeder.up(sequelize.getQueryInterface());
     // Delete village 4 and 5
     await Village.destroy({
@@ -85,10 +85,51 @@ describe('Village Seeder Idempotency, Collisions, and Partial Rerun Integration'
     expect(restored).not.toBeNull();
   });
 
-  it('5. preserves user-added villages and custom names', async () => {
+  it('5. handles user-modified CURRENT Arabic and English names without overwriting or unique-constraint violations', async () => {
     await villageSeeder.up(sequelize.getQueryInterface());
 
-    // User adds custom village
+    const arrabaId = '20000000-0000-4000-8000-000000000001';
+    // User modifies CURRENT Arabic name of Arraba to "عرابة البلد"
+    await VillageName.update(
+      { name: 'عرابة البلد' },
+      { where: { villageId: arrabaId, language: 'ar', type: 'CURRENT' } },
+    );
+    // User modifies CURRENT English name of Arraba to "Arraba Town"
+    await VillageName.update(
+      { name: 'Arraba Town' },
+      { where: { villageId: arrabaId, language: 'en', type: 'CURRENT' } },
+    );
+
+    // Re-run seeder - must NOT attempt to re-insert 'عرابة' as CURRENT or crash unique constraint
+    await villageSeeder.up(sequelize.getQueryInterface());
+
+    const currentAr = await VillageName.findOne({
+      where: { villageId: arrabaId, language: 'ar', type: 'CURRENT' },
+    });
+    const currentEn = await VillageName.findOne({
+      where: { villageId: arrabaId, language: 'en', type: 'CURRENT' },
+    });
+
+    expect(currentAr.name).toBe('عرابة البلد');
+    expect(currentEn.name).toBe('Arraba Town');
+    expect(await Village.count()).toBe(5);
+    expect(await VillageName.count()).toBe(18);
+  });
+
+  it('6. safely rolls back while preserving user custom names on demo villages and user villages', async () => {
+    await villageSeeder.up(sequelize.getQueryInterface());
+
+    const sebastiaId = '20000000-0000-4000-8000-000000000004';
+    // User adds custom historical name to demonstration village Sebastia
+    const customHistoricalName = await VillageName.create({
+      id: '88000000-0000-4000-8000-000000000001',
+      villageId: sebastiaId,
+      name: 'اسم أثري خاص أضافه المستخدم',
+      language: 'ar',
+      type: 'HISTORICAL',
+    });
+
+    // User also creates their own independent village
     const customVillage = await Village.create({
       id: '99000000-0000-4000-8000-000000000001',
       nameOrigin: 'User custom origin',
@@ -97,23 +138,34 @@ describe('Village Seeder Idempotency, Collisions, and Partial Rerun Integration'
     await VillageName.create({
       id: '99000000-0000-4000-8000-000000000002',
       villageId: customVillage.id,
-      name: 'قرية مخصصة',
+      name: 'قرية مخصصة بالكامل',
       language: 'ar',
       type: 'CURRENT',
     });
 
-    // Re-run seeder
-    await villageSeeder.up(sequelize.getQueryInterface());
-
-    // User village must still exist
-    const userVillageFound = await Village.findByPk(customVillage.id);
-    expect(userVillageFound).not.toBeNull();
-    expect(await Village.count()).toBe(6);
-
-    // Rollback seeder - only demo villages must be removed, user village retained!
+    // Execute seeder down()
     await villageSeeder.down(sequelize.getQueryInterface());
 
-    expect(await Village.count()).toBe(1);
-    expect(await Village.findByPk(customVillage.id)).not.toBeNull();
+    // 1. Only demonstration names owned by the seeder should be deleted
+    // 2. Demonstration villages that have NO user data are safely deleted
+    // 3. Sebastia must be PRESERVED because it contains user's custom name!
+    const sebastiaVillage = await Village.findByPk(sebastiaId);
+    expect(sebastiaVillage).not.toBeNull();
+
+    const retainedCustomName = await VillageName.findByPk(customHistoricalName.id);
+    expect(retainedCustomName).not.toBeNull();
+    expect(retainedCustomName.name).toBe('اسم أثري خاص أضافه المستخدم');
+
+    // 4. Custom independent village must still exist intact!
+    const userVillageFound = await Village.findByPk(customVillage.id);
+    expect(userVillageFound).not.toBeNull();
+
+    // 5. Verify the other 4 unaugmented demo villages were safely removed
+    const remainingVillages = await Village.findAll();
+    const remainingIds = remainingVillages.map((v) => v.id);
+    expect(remainingIds).toContain(sebastiaId);
+    expect(remainingIds).toContain(customVillage.id);
+    expect(remainingIds).not.toContain('20000000-0000-4000-8000-000000000001'); // Arraba removed
+    expect(remainingIds).not.toContain('20000000-0000-4000-8000-000000000002'); // Deir Yassin removed
   });
 });

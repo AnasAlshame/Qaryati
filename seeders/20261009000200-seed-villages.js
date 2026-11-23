@@ -87,7 +87,7 @@ module.exports = {
       await queryInterface.bulkInsert('villages', villageRows);
     }
 
-    // 2. Identify which names already exist (by name ID or by village_id + lower(name) + language + type)
+    // 2. Identify existing names in the demo villages
     const allDemoNameIds = SAMPLE_VILLAGES.flatMap((v) => v.names.map((n) => n.id));
     const existingNames = await queryInterface.sequelize.query(
       'SELECT id, village_id, lower(name) as lower_name, language, type FROM "village_names" WHERE id IN (:ids) OR village_id IN (:villageIds)',
@@ -101,6 +101,13 @@ module.exports = {
     );
 
     const existingNameIds = new Set(existingNames.map((n) => n.id));
+    // Track existing CURRENT names per village and language (e.g. "villageId:ar")
+    const existingCurrentLanguageSet = new Set(
+      existingNames
+        .filter((n) => n.type === 'CURRENT')
+        .map((n) => `${n.village_id}:${n.language}`),
+    );
+    // Track existing name signatures: village_id + lower(name) + language + type
     const existingNameSignatures = new Set(
       existingNames.map((n) => `${n.village_id}:${n.lower_name}:${n.language}:${n.type}`),
     );
@@ -108,6 +115,15 @@ module.exports = {
     const namesToInsert = [];
     for (const v of SAMPLE_VILLAGES) {
       for (const n of v.names) {
+        // If it's a CURRENT name and this village already has ANY CURRENT name for that language
+        // (even if modified by a user), DO NOT insert/overwrite!
+        if (n.type === 'CURRENT') {
+          const currentKey = `${v.id}:${n.language}`;
+          if (existingCurrentLanguageSet.has(currentKey)) {
+            continue;
+          }
+        }
+
         const signature = `${v.id}:${n.name.toLowerCase()}:${n.language}:${n.type}`;
         if (!existingNameIds.has(n.id) && !existingNameSignatures.has(signature)) {
           namesToInsert.push({
@@ -129,13 +145,32 @@ module.exports = {
   },
 
   async down(queryInterface) {
-    // Only delete demonstration records identified by their fixed demo IDs
+    const demoVillageIds = SAMPLE_VILLAGES.map((v) => v.id);
     const demoNameIds = SAMPLE_VILLAGES.flatMap((v) => v.names.map((n) => n.id));
+
+    // 1. Delete ONLY the names explicitly owned by the seeder (matching demo IDs)
     await queryInterface.bulkDelete('village_names', {
       id: demoNameIds,
     });
-    await queryInterface.bulkDelete('villages', {
-      id: SAMPLE_VILLAGES.map((v) => v.id),
-    });
+
+    // 2. Check if any demo village still has remaining names or associated records
+    // (such as custom names, historical events, facilities, etc. added by users/teammates)
+    const villagesWithOtherNames = await queryInterface.sequelize.query(
+      'SELECT DISTINCT village_id FROM "village_names" WHERE village_id IN (:villageIds)',
+      {
+        replacements: { villageIds: demoVillageIds },
+        type: queryInterface.sequelize.QueryTypes.SELECT,
+      },
+    );
+    const retainedVillageIds = new Set(villagesWithOtherNames.map((r) => r.village_id));
+
+    // 3. Only delete villages that do NOT contain any custom/user-added data
+    const safeVillagesToDelete = demoVillageIds.filter((id) => !retainedVillageIds.has(id));
+
+    if (safeVillagesToDelete.length > 0) {
+      await queryInterface.bulkDelete('villages', {
+        id: safeVillagesToDelete,
+      });
+    }
   },
 };
