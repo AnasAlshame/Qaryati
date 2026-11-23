@@ -35,24 +35,29 @@ paths:
               schema:
                 type: object
                 properties:
-                  status:
-                    type: string
-                    example: ok
-                  timestamp:
-                    type: string
-                    format: date-time
-                    example: '2026-11-23T14:30:00.000Z'
-                  service:
-                    type: string
-                    example: qaryati-backend
-                  database:
-                    type: string
-                    example: connected
+                  success:
+                    type: boolean
+                    example: true
+                  data:
+                    type: object
+                    properties:
+                      status:
+                        type: string
+                        example: ok
+                      database:
+                        type: string
+                        example: connected
+                      timestamp:
+                        type: string
+                        format: date-time
+                        example: '2026-11-23T14:30:00.000Z'
+                    required:
+                      - status
+                      - database
+                      - timestamp
                 required:
-                  - status
-                  - timestamp
-                  - service
-                  - database
+                  - success
+                  - data
 
   /api/v1/villages:
     post:
@@ -93,14 +98,14 @@ paths:
       parameters:
         - name: page
           in: query
-          description: Page number (1-based)
+          description: Page number (1-based, default 1)
           schema:
             type: integer
             minimum: 1
             default: 1
         - name: limit
           in: query
-          description: Number of records per page (max 100)
+          description: Number of records per page (default 20, max 100)
           schema:
             type: integer
             minimum: 1
@@ -108,9 +113,11 @@ paths:
             default: 20
         - name: search
           in: query
-          description: Substring match across all Arabic/English names and variants (literal wildcard escaping applied)
+          description: Substring match across all Arabic/English names and variants (1-100 characters, literal wildcard escaping applied)
           schema:
             type: string
+            minLength: 1
+            maxLength: 100
         - name: governorateId
           in: query
           description: Filter by Governorate UUID
@@ -170,7 +177,7 @@ paths:
       tags:
         - Villages
       summary: Partially update village
-      description: Updates village attributes such as primary Arabic/English CURRENT names, naming origin, or governorate.
+      description: Updates village attributes such as primary Arabic/English CURRENT names, naming origin, or governorate. At least one field must be provided.
       parameters:
         - name: id
           in: path
@@ -213,7 +220,7 @@ paths:
             format: uuid
       responses:
         '204':
-          description: Village deleted successfully (no content)
+          description: Village deleted successfully (no response body)
         '400':
           $ref: '#/components/responses/ValidationError'
         '404':
@@ -240,11 +247,15 @@ paths:
               schema:
                 type: object
                 properties:
+                  success:
+                    type: boolean
+                    example: true
                   data:
                     type: array
                     items:
                       $ref: '#/components/schemas/VillageNameItem'
                 required:
+                  - success
                   - data
         '400':
           $ref: '#/components/responses/ValidationError'
@@ -278,9 +289,13 @@ paths:
               schema:
                 type: object
                 properties:
+                  success:
+                    type: boolean
+                    example: true
                   data:
                     $ref: '#/components/schemas/VillageNameItem'
                 required:
+                  - success
                   - data
         '400':
           $ref: '#/components/responses/ValidationError'
@@ -323,9 +338,13 @@ paths:
               schema:
                 type: object
                 properties:
+                  success:
+                    type: boolean
+                    example: true
                   data:
                     $ref: '#/components/schemas/VillageNameItem'
                 required:
+                  - success
                   - data
         '400':
           $ref: '#/components/responses/ValidationError'
@@ -356,7 +375,7 @@ paths:
             format: uuid
       responses:
         '204':
-          description: Village name deleted successfully (no content)
+          description: Village name deleted successfully (no response body)
         '400':
           $ref: '#/components/responses/ValidationError'
         '404':
@@ -369,46 +388,59 @@ components:
       required:
         - currentNameAr
         - governorateId
+      additionalProperties: false
       properties:
         currentNameAr:
           type: string
-          minLength: 2
-          maxLength: 100
+          minLength: 1
+          maxLength: 255
+          pattern: '[\u0600-\u06FF]'
           example: 'عين كارم'
+          description: Primary Arabic current name (mandatory, must contain Arabic characters).
         currentNameEn:
           type: string
-          minLength: 2
-          maxLength: 100
-          nullable: true
+          minLength: 1
+          maxLength: 255
+          pattern: '[A-Za-z]'
           example: 'Ein Karem'
+          description: Primary English current name (optional, must contain Latin characters).
         nameOrigin:
-          type: string
-          maxLength: 2000
-          nullable: true
+          type:
+            - string
+            - 'null'
+          maxLength: 5000
           example: 'تعني نبع الكرم، وهي قرية تاريخية في محافظة القدس.'
+          description: Documented etymology / naming origin (optional, up to 5000 chars, nullable).
         governorateId:
           type: string
           format: uuid
           example: '10000000-0000-4000-8000-000000000009'
+          description: Valid UUID of administrative Governorate.
 
     UpdateVillageRequest:
       type: object
+      additionalProperties: false
+      description: At least one field must be provided.
       properties:
         currentNameAr:
           type: string
-          minLength: 2
-          maxLength: 100
-          example: 'عين كارم المعدلة'
+          minLength: 1
+          maxLength: 255
+          pattern: '[\u0600-\u06FF]'
+          example: 'عين كارم'
         currentNameEn:
-          type: string
-          minLength: 2
-          maxLength: 100
-          nullable: true
+          type:
+            - string
+            - 'null'
+          minLength: 1
+          maxLength: 255
+          pattern: '[A-Za-z]'
           example: 'Ayn Karim'
         nameOrigin:
-          type: string
-          maxLength: 2000
-          nullable: true
+          type:
+            - string
+            - 'null'
+          maxLength: 5000
           example: 'توثيق محدث لأصل التسمية'
         governorateId:
           type: string
@@ -421,16 +453,16 @@ components:
         - name
         - language
         - type
+      additionalProperties: false
       properties:
         name:
           type: string
-          minLength: 2
-          maxLength: 100
+          minLength: 1
+          maxLength: 255
           example: '‘Ayn Karim'
         language:
           type: string
-          minLength: 2
-          maxLength: 10
+          pattern: '^[a-z]{2,3}(?:-[A-Za-z0-9]+)*$'
           example: 'en'
         type:
           type: string
@@ -439,16 +471,17 @@ components:
 
     UpdateVillageNameRequest:
       type: object
+      additionalProperties: false
+      description: At least one field must be provided.
       properties:
         name:
           type: string
-          minLength: 2
-          maxLength: 100
+          minLength: 1
+          maxLength: 255
           example: 'Ain Karim'
         language:
           type: string
-          minLength: 2
-          maxLength: 10
+          pattern: '^[a-z]{2,3}(?:-[A-Za-z0-9]+)*$'
           example: 'en'
         type:
           type: string
@@ -520,12 +553,14 @@ components:
           type: string
           example: 'عين كارم'
         currentNameEn:
-          type: string
-          nullable: true
+          type:
+            - string
+            - 'null'
           example: 'Ein Karem'
         nameOrigin:
-          type: string
-          nullable: true
+          type:
+            - string
+            - 'null'
           example: 'تعني نبع الكرم'
         governorateId:
           type: string
@@ -576,14 +611,21 @@ components:
     VillageSingleResponse:
       type: object
       properties:
+        success:
+          type: boolean
+          example: true
         data:
           $ref: '#/components/schemas/VillageDetailItem'
       required:
+        - success
         - data
 
     VillageListResponse:
       type: object
       properties:
+        success:
+          type: boolean
+          example: true
         data:
           type: array
           items:
@@ -591,36 +633,50 @@ components:
         pagination:
           $ref: '#/components/schemas/PaginationMetadata'
       required:
+        - success
         - data
         - pagination
+
+    ErrorDetailItem:
+      type: object
+      properties:
+        path:
+          type: string
+          example: body.currentNameAr
+        message:
+          type: string
+          example: Arabic name must contain Arabic characters
+      required:
+        - path
+        - message
+
+    ErrorObject:
+      type: object
+      properties:
+        code:
+          type: string
+          example: VALIDATION_ERROR
+        message:
+          type: string
+          example: Request validation failed
+        details:
+          type: array
+          items:
+            $ref: '#/components/schemas/ErrorDetailItem'
+      required:
+        - code
+        - message
 
     ErrorResponse:
       type: object
       properties:
+        success:
+          type: boolean
+          example: false
         error:
-          type: object
-          properties:
-            code:
-              type: string
-              example: VALIDATION_ERROR
-            message:
-              type: string
-              example: Request validation failed
-            details:
-              type: array
-              items:
-                type: object
-                properties:
-                  path:
-                    type: string
-                    example: currentNameAr
-                  message:
-                    type: string
-                    example: String must contain at least 2 character(s)
-          required:
-            - code
-            - message
+          $ref: '#/components/schemas/ErrorObject'
       required:
+        - success
         - error
 
   responses:

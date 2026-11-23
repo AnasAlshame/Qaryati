@@ -80,10 +80,11 @@ All outstanding findings have been rigorously resolved:
 All test suites were executed directly against Node.js v24 and PostgreSQL 16:
 
 ### A. Unit & HTTP Test Suites (`npm test`)
-- **Suites:** 8 passed, 8 total
-- **Tests:** 57 passed, 57 total
+- **Suites:** 9 passed, 9 total
+- **Tests:** 61 passed, 61 total
 - **Execution Time:** ~1.6 seconds
 - **Pass Rate:** 100%
+- **Includes:** OpenAPI 3.1 Contract & Consistency Verification (`tests/openapi-contract.test.js`)
 
 ### B. PostgreSQL Database Integration Suites (`npm run test:village:integration`)
 - **Suites:** 3 passed, 3 total
@@ -96,8 +97,8 @@ All test suites were executed directly against Node.js v24 and PostgreSQL 16:
   - `village-name-edge-cases.integration.test.js`: 3 tests (concurrent names, case-insensitive collision handling, boundary validations)
 
 ### Combined Verification Total:
-- **Total Test Suites Executed:** 11
-- **Total Automated Tests:** 89 tests passing (0 failed, 0 skipped)
+- **Total Test Suites Executed:** 12
+- **Total Automated Tests:** 93 tests passing (0 failed, 0 skipped)
 - **TypeScript Compiler (`tsc`):** Clean build (0 errors)
 
 ---
