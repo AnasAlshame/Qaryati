@@ -10,6 +10,8 @@ const {
   logger,
   sanitizeLogData,
   sanitizeUrl,
+  sanitizeString,
+  sanitizeUserAgent,
   normalizeRequestId,
 } = require('../src/utils/logger');
 
@@ -97,6 +99,45 @@ describe('Logger & Security Redaction Infrastructure', () => {
     });
   });
 
+  describe('String, Error Message, Stack Trace, and User-Agent Redaction', () => {
+    it('redacts embedded credentials in raw strings (Bearer tokens, database URLs)', () => {
+      const rawString = 'Failed to connect to postgresql://postgres:MySecretPass123@localhost:5432/db with token=xyz789';
+      const sanitized = sanitizeString(rawString);
+      expect(sanitized).not.toContain('MySecretPass123');
+      expect(sanitized).not.toContain('xyz789');
+      expect(sanitized).toContain('[REDACTED]');
+    });
+
+    it('redacts Bearer tokens in error messages and stack traces', () => {
+      process.env.ENABLE_TEST_LOGS = 'true';
+      try {
+        const err = new Error('Auth failed with Bearer eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.token123');
+        err.stack = 'Error at Connection.query (password=SuperDBPass999)\n at async login';
+        logger.error('Database connection failed', err, { contextSecret: 'secret_val' });
+
+        const errorCalls = errorSpy.mock.calls.map((c) => c[0]).join('\n');
+        expect(errorCalls).not.toContain('eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.token123');
+        expect(errorCalls).not.toContain('SuperDBPass999');
+        expect(errorCalls).not.toContain('secret_val');
+        expect(errorCalls).toContain('[REDACTED]');
+      } finally {
+        delete process.env.ENABLE_TEST_LOGS;
+      }
+    });
+
+    it('bounds and sanitizes raw User-Agent values to prevent credential injection', () => {
+      const sensitiveAgent = 'Mozilla/5.0 token=LEAKED_TOKEN_SECRET_12345';
+      const sanitizedAgent = sanitizeUserAgent(sensitiveAgent);
+      expect(sanitizedAgent).not.toContain('LEAKED_TOKEN_SECRET_12345');
+      expect(sanitizedAgent).toContain('[REDACTED]');
+
+      const oversizedAgent = 'A'.repeat(300);
+      expect(sanitizeUserAgent(oversizedAgent).length).toBe(128);
+      expect(sanitizeUserAgent(undefined)).toBeUndefined();
+      expect(sanitizeUserAgent('   ')).toBeUndefined();
+    });
+  });
+
   describe('Request ID Validation & Normalization', () => {
     it('accepts valid custom request IDs within safe length and characters', () => {
       const safeId = 'req-trace_123.456:abc';
@@ -125,7 +166,6 @@ describe('Logger & Security Redaction Infrastructure', () => {
       expect(id1).not.toBe(tooLong);
       expect(id2).not.toBe(withCRLF);
       expect(id3).not.toBe(withSpaces);
-      // Fallback is a standard UUID (36 chars with dashes)
       expect(id1).toMatch(/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i);
     });
   });
@@ -142,7 +182,6 @@ describe('Logger & Security Redaction Infrastructure', () => {
         expect(res.status).toBe(200);
         expect(res.headers['x-request-id']).toBe('test-client-id-100');
 
-        // Check captured console.log
         const logCalls = logSpy.mock.calls.map((call) => call[0]).join('\n');
         expect(logCalls).not.toContain(secretToken);
         expect(logCalls).toContain('[REDACTED]');

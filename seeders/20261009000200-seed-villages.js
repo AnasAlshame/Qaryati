@@ -2,18 +2,18 @@
 
 // Demonstration Seed Data for Palestinian Villages across Palestinian Central Bureau
 // of Statistics (PCBS) Contemporary Governorates.
-// NOTE: Administrative affiliations reflect the contemporary PCBS governorate classifications
-// established in the project's relational database.
+// Every village has a permanent fixed UUID, and each name within a village has a
+// permanent, globally unique, deterministic UUID: 30000000-0000-4000-8000-<villageHex4><nameHex8>
 const SAMPLE_VILLAGES = [
   {
     id: '20000000-0000-4000-8000-000000000001',
     name_origin: 'من السريانية (عَرّابَا) وتعني البرية أو المنطقة الخصبة، وتشتهر بزراعة الزيتون والتاريخ العريق لقصور آل عبد الهادي.',
     governorate_id: '10000000-0000-4000-8000-000000000001', // Jenin Governorate
     names: [
-      { name: 'عرابة', language: 'ar', type: 'CURRENT' },
-      { name: 'Arraba', language: 'en', type: 'CURRENT' },
-      { name: 'Arrabah', language: 'en', type: 'TRANSLITERATION' },
-      { name: 'Arabbah', language: 'en', type: 'ALTERNATIVE' },
+      { id: '30000000-0000-4000-8000-000100000001', name: 'عرابة', language: 'ar', type: 'CURRENT' },
+      { id: '30000000-0000-4000-8000-000100000002', name: 'Arraba', language: 'en', type: 'CURRENT' },
+      { id: '30000000-0000-4000-8000-000100000003', name: 'Arrabah', language: 'en', type: 'TRANSLITERATION' },
+      { id: '30000000-0000-4000-8000-000100000004', name: 'Arabbah', language: 'en', type: 'ALTERNATIVE' },
     ],
   },
   {
@@ -21,9 +21,9 @@ const SAMPLE_VILLAGES = [
     name_origin: 'نسبة إلى الشيخ ياسين الذي يوجد ضريحه ومقامه في القرية، وتتميز بتاريخها الوطني العريق في غرب القدس.',
     governorate_id: '10000000-0000-4000-8000-000000000009', // Jerusalem Governorate
     names: [
-      { name: 'دير ياسين', language: 'ar', type: 'CURRENT' },
-      { name: 'Deir Yassin', language: 'en', type: 'CURRENT' },
-      { name: 'Deir Yasin', language: 'en', type: 'TRANSLITERATION' },
+      { id: '30000000-0000-4000-8000-000200000001', name: 'دير ياسين', language: 'ar', type: 'CURRENT' },
+      { id: '30000000-0000-4000-8000-000200000002', name: 'Deir Yassin', language: 'en', type: 'CURRENT' },
+      { id: '30000000-0000-4000-8000-000200000003', name: 'Deir Yasin', language: 'en', type: 'TRANSLITERATION' },
     ],
   },
   {
@@ -31,9 +31,9 @@ const SAMPLE_VILLAGES = [
     name_origin: 'تعني نبع الكرم، وهي قرية تاريخية في محافظة القدس تشتهر بينابيعها وبساتين الزيتون والعنب.',
     governorate_id: '10000000-0000-4000-8000-000000000009', // Jerusalem Governorate
     names: [
-      { name: 'عين كارم', language: 'ar', type: 'CURRENT' },
-      { name: 'Ein Karem', language: 'en', type: 'CURRENT' },
-      { name: '‘Ayn Karim', language: 'en', type: 'TRANSLITERATION' },
+      { id: '30000000-0000-4000-8000-000300000001', name: 'عين كارم', language: 'ar', type: 'CURRENT' },
+      { id: '30000000-0000-4000-8000-000300000002', name: 'Ein Karem', language: 'en', type: 'CURRENT' },
+      { id: '30000000-0000-4000-8000-000300000003', name: '‘Ayn Karim', language: 'en', type: 'TRANSLITERATION' },
     ],
   },
   {
@@ -41,11 +41,11 @@ const SAMPLE_VILLAGES = [
     name_origin: 'سماها هيرودس سبسطية تكريماً للإمبراطور الروماني أوغسطس (سيباستوس باليونانية)، وكانت تسمى السامرة قديماً.',
     governorate_id: '10000000-0000-4000-8000-000000000004', // Nablus Governorate
     names: [
-      { name: 'سبسطية', language: 'ar', type: 'CURRENT' },
-      { name: 'Sebastia', language: 'en', type: 'CURRENT' },
-      { name: 'السامرة', language: 'ar', type: 'HISTORICAL' },
-      { name: 'Samaria', language: 'en', type: 'HISTORICAL' },
-      { name: 'Sebaste', language: 'en', type: 'HISTORICAL' },
+      { id: '30000000-0000-4000-8000-000400000001', name: 'سبسطية', language: 'ar', type: 'CURRENT' },
+      { id: '30000000-0000-4000-8000-000400000002', name: 'Sebastia', language: 'en', type: 'CURRENT' },
+      { id: '30000000-0000-4000-8000-000400000003', name: 'السامرة', language: 'ar', type: 'HISTORICAL' },
+      { id: '30000000-0000-4000-8000-000400000004', name: 'Samaria', language: 'en', type: 'HISTORICAL' },
+      { id: '30000000-0000-4000-8000-000400000005', name: 'Sebaste', language: 'en', type: 'HISTORICAL' },
     ],
   },
   {
@@ -53,9 +53,9 @@ const SAMPLE_VILLAGES = [
     name_origin: 'اسم كنعاني قديم يعني شجرة الزيتون أو التوت، وتعد من أعرق قرى غرب طولكرم تشتهر بأراضيها الزراعية الخصبة.',
     governorate_id: '10000000-0000-4000-8000-000000000003', // Tulkarm Governorate
     names: [
-      { name: 'عتيل', language: 'ar', type: 'CURRENT' },
-      { name: 'Attil', language: 'en', type: 'CURRENT' },
-      { name: '‘Attil', language: 'en', type: 'TRANSLITERATION' },
+      { id: '30000000-0000-4000-8000-000500000001', name: 'عتيل', language: 'ar', type: 'CURRENT' },
+      { id: '30000000-0000-4000-8000-000500000002', name: 'Attil', language: 'en', type: 'CURRENT' },
+      { id: '30000000-0000-4000-8000-000500000003', name: '‘Attil', language: 'en', type: 'TRANSLITERATION' },
     ],
   },
 ];
@@ -64,17 +64,18 @@ module.exports = {
   async up(queryInterface) {
     const now = new Date();
 
-    // Check if records already exist to ensure idempotency and avoid duplicate key errors
-    const existing = await queryInterface.sequelize.query(
+    // 1. Identify which demo villages already exist in the database
+    const existingVillages = await queryInterface.sequelize.query(
       'SELECT id FROM "villages" WHERE id IN (:ids)',
       {
         replacements: { ids: SAMPLE_VILLAGES.map((v) => v.id) },
         type: queryInterface.sequelize.QueryTypes.SELECT,
       },
     );
-    const existingIds = new Set(existing.map((row) => row.id));
+    const existingVillageIds = new Set(existingVillages.map((row) => row.id));
 
-    const villagesToInsert = SAMPLE_VILLAGES.filter((v) => !existingIds.has(v.id));
+    // Insert only missing villages
+    const villagesToInsert = SAMPLE_VILLAGES.filter((v) => !existingVillageIds.has(v.id));
     if (villagesToInsert.length > 0) {
       const villageRows = villagesToInsert.map((v) => ({
         id: v.id,
@@ -83,16 +84,34 @@ module.exports = {
         created_at: now,
         updated_at: now,
       }));
-
       await queryInterface.bulkInsert('villages', villageRows);
+    }
 
-      const nameRows = [];
-      let nameIndex = 1;
-      for (const v of villagesToInsert) {
-        for (const n of v.names) {
-          const hex = nameIndex.toString().padStart(12, '0');
-          nameRows.push({
-            id: `30000000-0000-4000-8000-${hex}`,
+    // 2. Identify which names already exist (by name ID or by village_id + lower(name) + language + type)
+    const allDemoNameIds = SAMPLE_VILLAGES.flatMap((v) => v.names.map((n) => n.id));
+    const existingNames = await queryInterface.sequelize.query(
+      'SELECT id, village_id, lower(name) as lower_name, language, type FROM "village_names" WHERE id IN (:ids) OR village_id IN (:villageIds)',
+      {
+        replacements: {
+          ids: allDemoNameIds,
+          villageIds: SAMPLE_VILLAGES.map((v) => v.id),
+        },
+        type: queryInterface.sequelize.QueryTypes.SELECT,
+      },
+    );
+
+    const existingNameIds = new Set(existingNames.map((n) => n.id));
+    const existingNameSignatures = new Set(
+      existingNames.map((n) => `${n.village_id}:${n.lower_name}:${n.language}:${n.type}`),
+    );
+
+    const namesToInsert = [];
+    for (const v of SAMPLE_VILLAGES) {
+      for (const n of v.names) {
+        const signature = `${v.id}:${n.name.toLowerCase()}:${n.language}:${n.type}`;
+        if (!existingNameIds.has(n.id) && !existingNameSignatures.has(signature)) {
+          namesToInsert.push({
+            id: n.id,
             village_id: v.id,
             name: n.name,
             language: n.language,
@@ -100,17 +119,20 @@ module.exports = {
             created_at: now,
             updated_at: now,
           });
-          nameIndex++;
         }
       }
+    }
 
-      await queryInterface.bulkInsert('village_names', nameRows);
+    if (namesToInsert.length > 0) {
+      await queryInterface.bulkInsert('village_names', namesToInsert);
     }
   },
 
   async down(queryInterface) {
+    // Only delete demonstration records identified by their fixed demo IDs
+    const demoNameIds = SAMPLE_VILLAGES.flatMap((v) => v.names.map((n) => n.id));
     await queryInterface.bulkDelete('village_names', {
-      village_id: SAMPLE_VILLAGES.map((v) => v.id),
+      id: demoNameIds,
     });
     await queryInterface.bulkDelete('villages', {
       id: SAMPLE_VILLAGES.map((v) => v.id),

@@ -32,9 +32,37 @@ function isSensitiveKey(key: string): boolean {
   const normalized = key.toLowerCase().replace(/[-_]/g, '');
   if (SENSITIVE_KEY_SET.has(key.toLowerCase())) return true;
   for (const pattern of SENSITIVE_KEY_PATTERNS) {
-    if (normalized === pattern.replace(/[-_]/g, '')) return true;
+    const normPattern = pattern.replace(/[-_]/g, '');
+    if (normalized.includes(normPattern)) return true;
   }
   return false;
+}
+
+/**
+ * Scans a string for embedded credentials or tokens (e.g. Bearer tokens, passwords, database URLs)
+ * and redacts them.
+ */
+export function sanitizeString(text: string): string {
+  if (!text || typeof text !== 'string') return text;
+
+  let result = text;
+
+  // Redact Bearer tokens
+  result = result.replace(/Bearer\s+[A-Za-z0-9_\-.]+/gi, 'Bearer [REDACTED]');
+
+  // Redact key=value or key:value patterns where key is sensitive
+  result = result.replace(
+    /([?&]?(?:password|token|secret|api[_-]?key|jwt|authorization|client[_-]?secret)[=:][\s"']*)([^\s&"',]+)/gi,
+    '$1[REDACTED]',
+  );
+
+  // Redact database URIs: postgres://user:password@host
+  result = result.replace(
+    /(postgres(?:ql)?:\/\/[^:]+:)([^@]+)(@)/gi,
+    '$1[REDACTED]$3',
+  );
+
+  return result;
 }
 
 /**
@@ -42,6 +70,7 @@ function isSensitiveKey(key: string): boolean {
  */
 export function sanitizeLogData(data: unknown, seen = new WeakSet<object>()): unknown {
   if (data === null || data === undefined) return data;
+  if (typeof data === 'string') return sanitizeString(data);
   if (typeof data !== 'object') return data;
 
   if (seen.has(data as object)) {
@@ -59,6 +88,8 @@ export function sanitizeLogData(data: unknown, seen = new WeakSet<object>()): un
       sanitized[key] = '[REDACTED]';
     } else if (typeof value === 'object' && value !== null) {
       sanitized[key] = sanitizeLogData(value, seen);
+    } else if (typeof value === 'string') {
+      sanitized[key] = sanitizeString(value);
     } else {
       sanitized[key] = value;
     }
@@ -73,7 +104,6 @@ export function sanitizeUrl(rawUrl: string): string {
   if (!rawUrl || typeof rawUrl !== 'string') return rawUrl;
 
   try {
-    // Parse URL relative to a dummy base to handle path-only strings
     const dummyBase = 'http://localhost';
     const parsed = new URL(rawUrl, dummyBase);
 
@@ -86,13 +116,11 @@ export function sanitizeUrl(rawUrl: string): string {
       }
     }
 
-    if (!modified) return rawUrl;
+    if (!modified) return sanitizeString(rawUrl);
 
-    // Decode URI components in query string so '[REDACTED]' renders cleanly instead of '%5BREDACTED%5D'
     const searchDecoded = decodeURIComponent(parsed.search);
     return `${parsed.pathname}${searchDecoded}${parsed.hash}`;
   } catch {
-    // Fallback if URL parsing fails: strip query string completely for safety
     const queryIndex = rawUrl.indexOf('?');
     return queryIndex !== -1 ? rawUrl.slice(0, queryIndex) : rawUrl;
   }
@@ -113,6 +141,18 @@ export function normalizeRequestId(incomingId: unknown): string {
     }
   }
   return randomUUID();
+}
+
+/**
+ * Sanitizes and bounds the User-Agent header value to avoid logging arbitrary client payloads or secrets.
+ */
+export function sanitizeUserAgent(rawAgent: unknown): string | undefined {
+  if (!rawAgent || typeof rawAgent !== 'string') return undefined;
+  const trimmed = rawAgent.trim();
+  if (trimmed.length === 0) return undefined;
+  // Bounded to 128 characters, sanitized against control chars and sensitive patterns
+  const bounded = trimmed.slice(0, 128);
+  return sanitizeString(bounded);
 }
 
 export interface LogEntry {
@@ -148,17 +188,21 @@ class Logger {
   private write(level: LogLevel, message: string, context?: Record<string, unknown>, error?: Error): void {
     if (!this.shouldLog(level)) return;
 
+    const safeMessage = sanitizeString(message);
+
     const entry: LogEntry = {
       timestamp: new Date().toISOString(),
       level,
-      message,
+      message: safeMessage,
       ...(context ? { context: sanitizeLogData(context) as Record<string, unknown> } : {}),
       ...(error
         ? {
             error: {
               name: error.name,
-              message: error.message,
-              ...(process.env.NODE_ENV !== 'production' ? { stack: error.stack } : {}),
+              message: sanitizeString(error.message),
+              ...(process.env.NODE_ENV !== 'production' && error.stack
+                ? { stack: sanitizeString(error.stack) }
+                : {}),
             },
           }
         : {}),
@@ -206,6 +250,7 @@ export const requestLogger = (req: Request, res: Response, next: NextFunction): 
     const durationMs = (elapsedHrTime[0] * 1000 + elapsedHrTime[1] / 1e6).toFixed(2);
     const rawUrl = req.originalUrl || req.url;
     const safeUrl = sanitizeUrl(rawUrl);
+    const safeAgent = sanitizeUserAgent(req.get('user-agent'));
 
     const logPayload = {
       requestId,
@@ -214,7 +259,7 @@ export const requestLogger = (req: Request, res: Response, next: NextFunction): 
       statusCode: res.statusCode,
       durationMs: Number(durationMs),
       ip: req.ip,
-      userAgent: req.get('user-agent'),
+      ...(safeAgent ? { userAgent: safeAgent } : {}),
     };
 
     const logMsg = `HTTP ${req.method} ${safeUrl} ${res.statusCode}`;

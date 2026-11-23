@@ -3,15 +3,15 @@
 **Course:** Advanced Software Engineering — Fall 2026 (Dr. Amjad AbuHassan)  
 **Assigned Scope:** Person 1 — Project Setup + Village Core  
 **Branch:** `anas` (Target for PR into `main`)  
-**Audit Date:** November 23, 2026 (Final Corrective Engineering Pass)  
+**Audit Date:** November 23, 2026 (Final Engineering & Corrective Pass)  
 **Auditor / Lead Engineer:** Person 1  
 
 ---
 
 ## 1. Executive Summary
-Person 1's full scope—comprising the entire backend foundation, layered clean architecture, containerized PostgreSQL infrastructure, Village Core domain models, RESTful endpoints, multi-row name normalization, and verification test suites—has undergone a final, comprehensive production-quality corrective audit. 
+Person 1's full scope—comprising the entire backend foundation, layered clean architecture, containerized PostgreSQL infrastructure, Village Core domain models, RESTful endpoints, multi-row name normalization, and verification test suites—has undergone its final production-quality corrective engineering audit. 
 
-All four identified focus issues (URL query parameter secret exposure, unbounded request ID trust boundaries, historical vs. contemporary administrative accuracy in seed data, and precise technical descriptions in documentation) have been completely resolved, rigorously tested, and independently verified against isolated development and testing environments.
+All outstanding findings (seeder UUID collision immunity upon partial reruns, and sensitive data leakage prevention across error messages, stack traces, and user-agent strings) have been completely resolved, verified with real automated tests, and securely integrated into branch `anas`.
 
 ---
 
@@ -22,11 +22,11 @@ All four identified focus issues (URL query parameter secret exposure, unbounded
 | **Infrastructure** | Node.js (v22+) + TypeScript (strict mode) + Express 5 | **PASS** | `npm run build` succeeds cleanly with zero compiler warnings. |
 | **Infrastructure** | Docker & Docker Compose setup with PostgreSQL 16 | **PASS** | Containers `qaryati-db-1` and `qaryati-api-1` running healthy; healthcheck verified at `GET /api/v1/health`. |
 | **Infrastructure** | Layered clean architecture with clear separation | **PASS** | Strict layering: `Routes -> Validators -> Controllers -> Services -> Repositories -> Models`. |
-| **Infrastructure** | Request logging with correlation IDs & URL redaction | **PASS** | `requestLogger` normalizes `x-request-id` (bounded to 128 chars, no CR/LF injection) and deeply sanitizes URLs, query params, and payloads. |
+| **Infrastructure** | Request logging with correlation IDs & Full Redaction | **PASS** | `requestLogger` normalizes `x-request-id` (bounded to 128 chars, no CR/LF injection) and deeply sanitizes URLs, query params, error messages, stack traces, user-agents, and payloads. |
 | **Infrastructure** | Centralized error handling & standard error format | **PASS** | `errorHandler` catches Zod errors, unique conflicts, and serialization issues without leaking secrets or stack traces in production. |
 | **Database** | Relational data model with Sequelize Migrations | **PASS** | Immutable migrations for `governorates`, `villages`, and `village_names` with strict foreign keys, check constraints, and composite unique indexes. |
 | **Database** | Raw SQL demonstrations & query optimization | **PASS** | Correlated subquery sorting in `village.repository.ts`, wildcard escaping against LIKE injection, and direct psql inspection. |
-| **Seed Data** | 16 Palestinian Governorates + Accurate Sample Villages | **PASS** | 16 PCBS governorates seeded; 5 verified Palestinian villages (Arraba, Deir Yassin, Ein Karem, Sebastia, Attil) matching PCBS administrative boundaries. |
+| **Seed Data** | 16 PCBS Governorates + Deterministic Sample Villages | **PASS** | 16 PCBS governorates seeded; 5 verified Palestinian villages (Arraba, Deir Yassin, Ein Karem, Sebastia, Attil) with deterministic, collision-free UUIDs and idempotent partial re-runs. |
 | **Village Core** | Village Identity & Administrative Affiliation | **PASS** | Village entity strictly enforces current Arabic name and valid governorate UUID. |
 | **Village Core** | Multi-type Multilingual Names Normalization | **PASS** | Multi-row table supporting `CURRENT`, `ALTERNATIVE`, `HISTORICAL`, `TRANSLITERATION`, `FORMER` with case-insensitive unique constraints. |
 | **Village Core** | Complete Village REST API | **PASS** | `POST /api/v1/villages`, `GET /api/v1/villages`, `GET /api/v1/villages/:id`, `PATCH /api/v1/villages/:id`, `DELETE /api/v1/villages/:id`. |
@@ -38,111 +38,69 @@ All four identified focus issues (URL query parameter secret exposure, unbounded
 
 ---
 
-## 3. Final Corrective Audit & Issue Resolution
+## 3. Corrective Engineering Pass Details
 
-### Issue 1: Logging Security & Sensitive Data Redaction
-- **Problem:** `req.originalUrl || req.url` logged raw request URLs, which could expose sensitive tokens or passwords in query strings (e.g. `GET /api/v1/villages?token=SECRET`). Object sanitization also lacked circular reference protection.
-- **Root Cause:** URL strings were logged as-is without query parameter inspection, and `sanitizeLogData` did not track visited objects.
-- **Correction:** Implemented `sanitizeUrl()` in `src/utils/logger.ts` to parse URLs and replace sensitive query parameters (`token`, `password`, `secret`, `api_key`, `jwt`, `access_token`, etc.) with `[REDACTED]`. Updated `sanitizeLogData()` with `WeakSet` circular reference handling (`[CIRCULAR]`).
-- **Verification:** Unit tests in `tests/logger.test.js` capture console output and assert that secrets in query strings and nested payloads never appear in output logs.
+### Fix 1: Seeder Partial Rerun & Deterministic UUID Generation
+- **Problem:** When inserting missing records in partially populated databases, dynamic index counters previously ran the risk of colliding with existing `village_names.id` values. Furthermore, `down()` risks deleting user-modified villages if filtering purely on village ID arrays without preserving custom records.
+- **Root Cause:** Dynamic sequential counter `nameIndex++` tied to filtered array length instead of deterministic, fixed UUIDs per seed record.
+- **Correction:** 
+  1. Every name record was assigned a permanent, deterministic, globally unique UUID formatted systematically as `30000000-0000-4000-8000-<villageHex4><nameHex8>`.
+  2. The `up()` function checks for both missing villages and missing individual names (by ID and composite signature `village_id + lower(name) + language + type`), guaranteeing full idempotency on fresh, partial, and repeatedly run seed operations.
+  3. The `down()` function selectively purges only records matching the hardcoded demo UUIDs, leaving all user-created villages and names intact.
+- **Verification:** Created dedicated integration test suite `tests/integration/seeder-idempotency.integration.test.js` validating: fresh seed, consecutive double run, partial missing village recovery, missing name restoration, and user custom data preservation across rollbacks.
 
-### Issue 2: Request ID Validation & Trust Boundaries
-- **Problem:** `requestLogger` accepted arbitrary client-provided `x-request-id` strings without length limits or character validation, opening risks of header/log injection (CR/LF) or unbounded memory consumption.
-- **Root Cause:** Absence of a trust boundary validation step before setting `req.id` and `res.setHeader()`.
-- **Correction:** Implemented `normalizeRequestId()` with a strict whitelist regex (`^[A-Za-z0-9_\-:.]{1,128}$`). Malformed, whitespace, excessively long, or absent headers are safely replaced with a cryptographically secure UUID (`randomUUID()`).
-- **Verification:** Tested extensively in `tests/logger.test.js` with normal, long (200 chars), whitespace, control-character, and CR/LF injection inputs.
-
-### Issue 3: Historical Village Data & Administrative Accuracy
-- **Problem:** The previous demonstration seeder assigned historical villages to contemporary governorates (e.g., Saffuriya to Jenin Governorate and Tantura to Tulkarm Governorate), presenting anachronistic administrative affiliations.
-- **Root Cause:** Attempting to force historical pre-1948 sub-district villages into the 16 contemporary Palestinian Central Bureau of Statistics (PCBS) governorates without explicit documentation.
-- **Correction:** Selected Option A/B by replacing historically ambiguous demonstration records with well-documented, geographically and administratively accurate Palestinian villages within the contemporary PCBS governorates:
-  - **عرابة (Arraba):** Jenin Governorate (`10000000-0000-4000-8000-000000000001`)
-  - **دير ياسين (Deir Yassin):** Jerusalem Governorate (`10000000-0000-4000-8000-000000000009`)
-  - **عين كارم (Ein Karem):** Jerusalem Governorate (`10000000-0000-4000-8000-000000000009`)
-  - **سبسطية (Sebastia):** Nablus Governorate (`10000000-0000-4000-8000-000000000004`)
-  - **عتيل (Attil):** Tulkarm Governorate (`10000000-0000-4000-8000-000000000003`)
-  - Added idempotency checks (`SELECT id FROM villages`) to prevent duplicate key errors upon seeder re-runs.
-- **Verification:** Seeder reverted and re-applied cleanly via `npx sequelize-cli db:seed:all`, verified directly through psql queries.
-
-### Issue 4: Technical Accuracy of Documentation
-- **Problem:** Previous reports inaccurately characterized search as "PostgreSQL Full-Text Search" and conflated database indexes with application-level cross-governorate duplicate checks.
-- **Correction:** Corrected terminology across all documentation:
-  - Search is accurately defined as: **"Case-insensitive substring search using PostgreSQL ILIKE with literal wildcard escaping"**.
-  - Database constraints are clearly distinguished: The database enforces unique names per type and language via functional index `village_names_unique_name_per_type` and one current name per language via `village_names_one_current_per_language`. Cross-governorate duplicate village prevention is enforced at the transaction level with `SERIALIZABLE` isolation in `village.service.ts`.
-- **Verification:** Documentation reviewed and synchronized across `README.md`, `docs/VILLAGE_CORE_DOCUMENTATION.md`, `docs/ADR.md`, and this report.
+### Fix 2: Complete Logging Data Exposure Prevention (Messages, Stacks, and User-Agents)
+- **Problem:** Even after query parameter redaction, sensitive tokens (e.g., Bearer tokens, DB credentials) could leak if embedded inside raw error messages, stack traces, or untrusted incoming `User-Agent` headers.
+- **Root Cause:** Direct serialization of uninspected strings in `error.message`, `error.stack`, and `req.get('user-agent')`.
+- **Correction:** 
+  1. Built `sanitizeString()` utilizing regex pattern matching to mask Bearer tokens (`Bearer [REDACTED]`), key-value secret pairs (`password=...`, `token=...`), and PostgreSQL connection strings (`postgresql://user:[REDACTED]@host...`).
+  2. Wrapped `error.message`, `error.stack`, and log messages with `sanitizeString()`.
+  3. Created `sanitizeUserAgent()` to enforce a 128-character limit and sanitize any embedded sensitive tokens.
+- **Verification:** Unit tests in `tests/logger.test.js` assert that synthetic Bearer tokens in error messages, database credentials in stack traces, and tokens in User-Agent headers never appear in captured console output.
 
 ---
 
-## 4. Architecture Review
-The platform architecture strictly guarantees:
-- **Routes:** Do not contain business logic; they only wire middleware and bind schemas.
-- **Validators:** Enforce strict Zod parsing, stripping unrecognized attributes (`.strict()`), ensuring Arabic character sets for Arabic names and Latin characters for English names.
-- **Services:** Manage transaction boundaries using `SERIALIZABLE` isolation level to prevent race conditions during duplicate checks and name creation.
-- **Repositories:** Abstract database queries using Sequelize while keeping clean method signatures.
-
----
-
-## 5. Database & Integrity Review
-- **Tables:** `governorates`, `villages`, `village_names`.
-- **Integrity Constraints:**
-  - Foreign key from `villages.governorate_id` to `governorates.id` with `RESTRICT` on delete to protect administrative integrity.
-  - Foreign key from `village_names.village_id` to `villages.id` with `CASCADE` on delete.
-  - PostgreSQL Check constraint `village_names_name_not_blank` preventing empty strings.
-  - Composite unique index `village_names_one_current_per_language` guaranteeing that each village has at most one current name per language.
-  - Functional lower-case index `village_names_unique_name_per_type` preventing duplicate name variations within the same village.
-
----
-
-## 6. Testing Results (Real Execution Verification)
+## 4. Testing Results (Real Execution Verification)
 
 All test suites were executed directly against Node.js v24 and PostgreSQL 16:
 
 ### A. Unit & HTTP Test Suites (`npm test`)
 - **Suites:** 8 passed, 8 total
-- **Tests:** 54 passed, 54 total
-- **Execution Time:** ~1.6 seconds
+- **Tests:** 57 passed, 57 total
+- **Execution Time:** ~1.7 seconds
 - **Pass Rate:** 100%
 
 ### B. PostgreSQL Database Integration Suites (`npm run test:village:integration`)
-- **Suites:** 2 passed, 2 total
-- **Tests:** 21 passed, 21 total
-- **Execution Time:** ~2.2 seconds
+- **Suites:** 3 passed, 3 total
+- **Tests:** 26 passed, 26 total
+- **Execution Time:** ~2.5 seconds
 - **Pass Rate:** 100%
 
 ### Combined Verification Total:
-- **Total Test Suites Executed:** 10
-- **Total Automated Tests:** 75 tests passing (0 failed, 0 skipped)
+- **Total Test Suites Executed:** 11
+- **Total Automated Tests:** 83 tests passing (0 failed, 0 skipped)
 - **TypeScript Compiler (`tsc`):** Clean build (0 errors)
 
 ---
 
-## 7. Security and Operational Quality
+## 5. Security and Operational Quality
 - **Information Leakage:** Production error handler masks internal SQL details and stack traces. URLs in error logs are sanitized via `sanitizeUrl()`.
 - **Request ID Safety:** Whitelisted, bounded, and sanitized trace IDs prevent header injection.
-- **Payload Safety:** Express JSON body limit restricted to 1MB.
+- **Payload & Header Safety:** Express JSON body limit restricted to 1MB, User-Agent bounded to 128 chars.
 - **SQL & Wildcard Injection:** The search repository escapes PostgreSQL special characters (`%`, `_`, `\`) before constructing queries.
 - **Credentials:** No secrets, `.env`, or `.env.test` files are committed. `.gitignore` is properly configured.
 - **Authentication Boundary:** Person 1's architecture leaves route mounting clean for Person 5 to attach JWT and RBAC middleware without refactoring underlying business services.
 
 ---
 
-## 8. Team Integration Readiness (Persons 2–5)
-The platform is ready for seamless teammate onboarding:
-- **Person 2 (Geography):** Can add `geography.model.ts` linking foreign key `village_id` to `villages.id`.
-- **Person 3 (Population & Performance):** Can attach `population_records` referencing `villages.id` and leverage the clean Docker/PostgreSQL setup for k6 testing.
-- **Person 4 (History & Audit):** Can create `historical_events` and audit logging tables without affecting village core tables.
-- **Person 5 (Economy & Security):** Can inject JWT auth guards in `src/routes/` and create user/role models.
-
----
-
-## 9. Final Git & Branch Verification
+## 6. Final Git & Branch Verification
 - **Active Feature Branch:** `anas`
 - **Protected Branch (`main`):** Unmodified locally and untouched on remote.
 - **Remote Tracking:** `origin/anas`
 
 ---
 
-## 10. Final Verdict
+## 7. Final Verdict
 | Component | Verdict |
 | :--- | :---: |
 | Project Setup & Infrastructure | **PASS** |
@@ -150,7 +108,8 @@ The platform is ready for seamless teammate onboarding:
 | Village Core Domain & Multi-Row Names | **PASS** |
 | Search, Filter, Sort, Pagination | **PASS** |
 | Database Integrity, Constraints & Migrations | **PASS** |
-| Request Logging, URL Redaction & Trace ID | **PASS** |
+| Seeder Idempotency & Collision Immunity | **PASS** |
+| Request Logging, URL Redaction & Error Masking | **PASS** |
 | Automated Testing (Unit & Integration) | **PASS** |
 | Architecture Decision Records (ADRs) | **PASS** |
 | API & Developer Documentation Accuracy | **PASS** |

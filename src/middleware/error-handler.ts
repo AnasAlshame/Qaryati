@@ -18,6 +18,7 @@ export const errorHandler: ErrorRequestHandler = (error: DatabaseError, req, res
   const isOperational = isAppError || isUniqueConstraint || isSerializationFailure;
 
   if (!isOperational) {
+    // Sanitize any potentially sensitive text from error.message / stack before logging
     logger.error('Unhandled internal server error', error, {
       requestId: req.id,
       url: sanitizeUrl(req.originalUrl || req.url),
