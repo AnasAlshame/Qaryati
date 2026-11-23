@@ -44,12 +44,14 @@ All outstanding findings have been rigorously resolved:
 ## 3. Corrective Engineering Pass Details
 
 ### Fix 1: Seeder Cascade Safety & User Data Preservation on Rollback
-- **Problem:** `down()` previously deleted demonstration villages by static ID. If a user modified a seeded record (e.g. changing the name text) or added related records (custom names or future teammate tables referencing `villages(id)`), the rollback would either delete the modified data via `ON DELETE CASCADE` or assume fixed UUIDs proved the record was unmodified.
+- **Problem:** `down()` previously could delete original seeded names for a demo village that was preserved due to custom user data or foreign-key references, potentially leaving the preserved village without its required `CURRENT` Arabic name or original history.
 - **Correction:** 
-  1. The `down()` implementation maps expected original seeded values (`villageId`, `name`, `language`, `type`) for each demonstration name ID.
-  2. It queries `village_names` for all demonstration villages. If any record was modified (its text, language, or type no longer matches original seed definitions) or has a custom ID, that parent `village_id` is flagged to be preserved. Only exactly matching, unmodified original seed records are deleted.
-  3. It dynamically inspects PostgreSQL's `information_schema.table_constraints` and `key_column_usage` for any foreign key from external/teammate tables referencing `villages(id)` and verifies whether rows exist. If external references exist, the referenced village is strictly preserved.
-  4. Only demo villages with zero user modifications and zero external references are deleted.
+  1. Safe-to-delete villages are calculated **before deleting any names**. If a village contains any user-added or modified data, or any external foreign-key references, the **entire village and ALL its names** (including unchanged seeded `CURRENT` and historical names) are strictly preserved.
+  2. The `down()` implementation maps expected original seeded values (`villageId`, `name`, `language`, `type`) for each demonstration name ID.
+  3. It queries `village_names` for all demonstration villages. If any record was modified (its text, language, or type no longer matches original seed definitions) or has a custom ID, that parent `village_id` is flagged to be preserved.
+  4. It dynamically inspects PostgreSQL's `information_schema.table_constraints` and `key_column_usage` for any foreign key from external/teammate tables referencing `villages(id)` and verifies whether rows exist. If external references exist, the referenced village is strictly preserved.
+  5. The operation is wrapped in a managed database transaction (`queryInterface.sequelize.transaction(async (transaction) => ...)`). If any error occurs, all deletions are atomically rolled back.
+  6. Only demonstration villages with zero user modifications and zero external references—and exclusively their corresponding seeded names—are deleted.
 
 ### Fix 2: Modified CURRENT Name Handling & Unique Constraint Protection
 - **Problem:** When a user edited the Arabic or English `CURRENT` name of a seeded village, rerunning `up()` would check if the original name existed by string matching. Finding it absent, it would attempt to insert the original demo name as `CURRENT`, triggering PostgreSQL error `23505 (village_names_one_current_per_language)`.
@@ -69,22 +71,22 @@ All test suites were executed directly against Node.js v24 and PostgreSQL 16:
 ### A. Unit & HTTP Test Suites (`npm test`)
 - **Suites:** 8 passed, 8 total
 - **Tests:** 57 passed, 57 total
-- **Execution Time:** ~1.8 seconds
+- **Execution Time:** ~1.6 seconds
 - **Pass Rate:** 100%
 
 ### B. PostgreSQL Database Integration Suites (`npm run test:village:integration`)
 - **Suites:** 3 passed, 3 total
-- **Tests:** 29 passed, 29 total
-- **Execution Time:** ~3.0 seconds
+- **Tests:** 30 passed, 30 total
+- **Execution Time:** ~2.6 seconds
 - **Pass Rate:** 100%
 - **Integration Test Breakdown:**
   - `village.integration.test.js`: 18 tests (full CRUD, filtering, sorting, pagination, error handling)
-  - `seeder-idempotency.integration.test.js`: 8 tests (fresh seeding, idempotent re-run, partial seeding, user modifications, custom names, user-modified seeded name preservation on rollback, teammate foreign-key dynamic reference protection)
+  - `seeder-idempotency.integration.test.js`: 9 tests (fresh seeding, idempotent re-run, partial seeding, user modifications, custom names, user-modified seeded name preservation on rollback, teammate foreign-key dynamic reference protection, all-name retention for preserved villages, transaction atomicity & rollback on error)
   - `village-name-edge-cases.integration.test.js`: 3 tests (concurrent names, case-insensitive collision handling, boundary validations)
 
 ### Combined Verification Total:
 - **Total Test Suites Executed:** 11
-- **Total Automated Tests:** 86 tests passing (0 failed, 0 skipped)
+- **Total Automated Tests:** 87 tests passing (0 failed, 0 skipped)
 - **TypeScript Compiler (`tsc`):** Clean build (0 errors)
 
 ---

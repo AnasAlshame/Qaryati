@@ -160,83 +160,106 @@ module.exports = {
       }
     }
 
-    // 1. Fetch current database state for all names in the demo villages
-    const existingNamesInDemoVillages = await queryInterface.sequelize.query(
-      'SELECT id, village_id, name, language, type FROM "village_names" WHERE village_id IN (:villageIds)',
-      {
-        replacements: { villageIds: demoVillageIds },
-        type: queryInterface.sequelize.QueryTypes.SELECT,
-      },
-    );
-
-    const namesToDelete = [];
-    const villagesWithPreservedData = new Set();
-
-    for (const row of existingNamesInDemoVillages) {
-      const original = demoNamesMap.get(row.id);
-      if (!original) {
-        // This is a user-added name with a custom ID
-        villagesWithPreservedData.add(row.village_id);
-      } else if (
-        row.name !== original.name ||
-        row.language !== original.language ||
-        row.type !== original.type ||
-        row.village_id !== original.villageId
-      ) {
-        // This seeded name record was modified by a user! Do not delete!
-        villagesWithPreservedData.add(row.village_id);
-      } else {
-        // Record is identical to original seed definition: safe to delete
-        namesToDelete.push(row.id);
-      }
-    }
-
-    // 2. Discover any other tables with foreign keys referencing "villages" (e.g. population, geography, history, etc.)
-    const foreignKeyTables = await queryInterface.sequelize.query(
-      `SELECT DISTINCT
-         tc.table_name,
-         kcu.column_name
-       FROM information_schema.table_constraints AS tc
-       JOIN information_schema.key_column_usage AS kcu
-         ON tc.constraint_name = kcu.constraint_name
-         AND tc.table_schema = kcu.table_schema
-       JOIN information_schema.constraint_column_usage AS ccu
-         ON ccu.constraint_name = tc.constraint_name
-         AND ccu.table_schema = tc.table_schema
-       WHERE tc.constraint_type = 'FOREIGN KEY'
-         AND ccu.table_name = 'villages'
-         AND tc.table_name <> 'village_names';`,
-      { type: queryInterface.sequelize.QueryTypes.SELECT },
-    );
-
-    for (const fk of foreignKeyTables) {
-      const referencingRecords = await queryInterface.sequelize.query(
-        `SELECT DISTINCT "${fk.column_name}" AS village_id FROM "${fk.table_name}" WHERE "${fk.column_name}" IN (:villageIds);`,
+    // Execute rollback within a managed transaction to ensure atomic execution
+    await queryInterface.sequelize.transaction(async (transaction) => {
+      // 1. Fetch current database state for all names associated with demo villages
+      const existingNamesInDemoVillages = await queryInterface.sequelize.query(
+        'SELECT id, village_id, name, language, type FROM "village_names" WHERE village_id IN (:villageIds)',
         {
           replacements: { villageIds: demoVillageIds },
           type: queryInterface.sequelize.QueryTypes.SELECT,
+          transaction,
         },
       );
-      for (const rec of referencingRecords) {
-        if (rec.village_id) {
-          villagesWithPreservedData.add(rec.village_id);
+
+      const villagesWithPreservedData = new Set();
+
+      // Check for user-added or user-modified name records
+      for (const row of existingNamesInDemoVillages) {
+        const original = demoNamesMap.get(row.id);
+        if (!original) {
+          // User added a custom name with an independent ID
+          villagesWithPreservedData.add(row.village_id);
+        } else if (
+          row.name !== original.name ||
+          row.language !== original.language ||
+          row.type !== original.type ||
+          row.village_id !== original.villageId
+        ) {
+          // User modified an existing seeded name record
+          villagesWithPreservedData.add(row.village_id);
         }
       }
-    }
 
-    // 3. Delete only the unmodified demonstration names
-    if (namesToDelete.length > 0) {
-      await queryInterface.bulkDelete('village_names', {
-        id: namesToDelete,
-      });
-    }
+      // 2. Discover any external tables with foreign keys referencing "villages" (e.g. population, geography, history)
+      const foreignKeyTables = await queryInterface.sequelize.query(
+        `SELECT DISTINCT
+           tc.table_name,
+           kcu.column_name
+         FROM information_schema.table_constraints AS tc
+         JOIN information_schema.key_column_usage AS kcu
+           ON tc.constraint_name = kcu.constraint_name
+           AND tc.table_schema = kcu.table_schema
+         JOIN information_schema.constraint_column_usage AS ccu
+           ON ccu.constraint_name = tc.constraint_name
+           AND ccu.table_schema = tc.table_schema
+         WHERE tc.constraint_type = 'FOREIGN KEY'
+           AND ccu.table_name = 'villages'
+           AND tc.table_name <> 'village_names';`,
+        {
+          type: queryInterface.sequelize.QueryTypes.SELECT,
+          transaction,
+        },
+      );
 
-    // 4. Delete only demonstration villages that have ZERO user data and ZERO external references
-    const safeVillagesToDelete = demoVillageIds.filter((id) => !villagesWithPreservedData.has(id));
-    if (safeVillagesToDelete.length > 0) {
-      await queryInterface.bulkDelete('villages', {
-        id: safeVillagesToDelete,
-      });
-    }
+      for (const fk of foreignKeyTables) {
+        const referencingRecords = await queryInterface.sequelize.query(
+          `SELECT DISTINCT "${fk.column_name}" AS village_id FROM "${fk.table_name}" WHERE "${fk.column_name}" IN (:villageIds);`,
+          {
+            replacements: { villageIds: demoVillageIds },
+            type: queryInterface.sequelize.QueryTypes.SELECT,
+            transaction,
+          },
+        );
+        for (const rec of referencingRecords) {
+          if (rec.village_id) {
+            villagesWithPreservedData.add(rec.village_id);
+          }
+        }
+      }
+
+      // 3. Determine which demonstration villages are safe to delete BEFORE deleting any names
+      // If a village contains any user data or external references, preserve the ENTIRE village and ALL its names.
+      const safeVillagesToDelete = demoVillageIds.filter((id) => !villagesWithPreservedData.has(id));
+
+      if (safeVillagesToDelete.length === 0) {
+        // All demo villages have user or external data; nothing to delete safely
+        return;
+      }
+
+      // 4. Collect names that belong ONLY to villages that are safe to delete AND match original demo names
+      const namesToDelete = [];
+      for (const row of existingNamesInDemoVillages) {
+        if (safeVillagesToDelete.includes(row.village_id) && demoNamesMap.has(row.id)) {
+          namesToDelete.push(row.id);
+        }
+      }
+
+      // 5. Delete seeded names belonging exclusively to safe-to-delete villages
+      if (namesToDelete.length > 0) {
+        await queryInterface.bulkDelete(
+          'village_names',
+          { id: namesToDelete },
+          { transaction },
+        );
+      }
+
+      // 6. Delete only safe-to-delete demonstration villages
+      await queryInterface.bulkDelete(
+        'villages',
+        { id: safeVillagesToDelete },
+        { transaction },
+      );
+    });
   },
 };

@@ -139,6 +139,16 @@ describe('Village Seeder Idempotency, Collisions, and Partial Rerun Integration'
     // And because Attil contains this preserved user-modified name, the village itself must be preserved!
     const attilVillage = await Village.findByPk(attilId);
     expect(attilVillage).not.toBeNull();
+
+    // CRITICAL: ALL original names of the preserved village must also be preserved (including CURRENT names)
+    const attilNames = await VillageName.findAll({ where: { villageId: attilId } });
+    expect(attilNames.length).toBe(3); // ar CURRENT, en CURRENT, and the modified transliteration
+    const attilArCurrent = attilNames.find((n) => n.language === 'ar' && n.type === 'CURRENT');
+    const attilEnCurrent = attilNames.find((n) => n.language === 'en' && n.type === 'CURRENT');
+    expect(attilArCurrent).not.toBeUndefined();
+    expect(attilArCurrent.name).toBe('عتيل');
+    expect(attilEnCurrent).not.toBeUndefined();
+    expect(attilEnCurrent.name).toBe('Attil');
   });
 
   it('7. safely rolls back while preserving user custom names on demo villages and user villages', async () => {
@@ -171,21 +181,26 @@ describe('Village Seeder Idempotency, Collisions, and Partial Rerun Integration'
     // Execute seeder down()
     await villageSeeder.down(sequelize.getQueryInterface());
 
-    // 1. Only unmodified demonstration names owned by the seeder should be deleted
-    // 2. Demonstration villages that have NO user data are safely deleted
-    // 3. Sebastia must be PRESERVED because it contains user's custom name!
+    // 1. Sebastia must be PRESERVED because it contains user's custom name!
     const sebastiaVillage = await Village.findByPk(sebastiaId);
     expect(sebastiaVillage).not.toBeNull();
+
+    // 2. ALL of Sebastia's original names (e.g. CURRENT Arabic & English) must ALSO be preserved!
+    const sebastiaNames = await VillageName.findAll({ where: { villageId: sebastiaId } });
+    expect(sebastiaNames.length).toBe(6); // 5 seeded + 1 user-added
+    const sebastiaArCurrent = sebastiaNames.find((n) => n.language === 'ar' && n.type === 'CURRENT');
+    expect(sebastiaArCurrent).not.toBeUndefined();
+    expect(sebastiaArCurrent.name).toBe('سبسطية');
 
     const retainedCustomName = await VillageName.findByPk(customHistoricalName.id);
     expect(retainedCustomName).not.toBeNull();
     expect(retainedCustomName.name).toBe('اسم أثري خاص أضافه المستخدم');
 
-    // 4. Custom independent village must still exist intact!
+    // 3. Custom independent village must still exist intact!
     const userVillageFound = await Village.findByPk(customVillage.id);
     expect(userVillageFound).not.toBeNull();
 
-    // 5. Verify unaugmented demo villages were safely removed
+    // 4. Verify unaugmented demo villages were safely removed
     const remainingVillages = await Village.findAll();
     const remainingIds = remainingVillages.map((v) => v.id);
     expect(remainingIds).toContain(sebastiaId);
@@ -220,6 +235,13 @@ describe('Village Seeder Idempotency, Collisions, and Partial Rerun Integration'
       const einKarem = await Village.findByPk(einKaremId);
       expect(einKarem).not.toBeNull();
 
+      // ALL names belonging to Ein Karem must be preserved intact!
+      const einKaremNames = await VillageName.findAll({ where: { villageId: einKaremId } });
+      expect(einKaremNames.length).toBe(3); // 3 seeded names
+      const einKaremArCurrent = einKaremNames.find((n) => n.language === 'ar' && n.type === 'CURRENT');
+      expect(einKaremArCurrent).not.toBeUndefined();
+      expect(einKaremArCurrent.name).toBe('عين كارم');
+
       // The teammate record must remain intact!
       const [teammateRow] = await sequelize.query(`
         SELECT * FROM "mock_teammate_records" WHERE "village_id" = '${einKaremId}';
@@ -227,6 +249,37 @@ describe('Village Seeder Idempotency, Collisions, and Partial Rerun Integration'
       expect(teammateRow).toHaveLength(1);
     } finally {
       await sequelize.query('DROP TABLE IF EXISTS "mock_teammate_records" CASCADE;');
+    }
+  });
+
+  it('9. transaction atomicity rolls back all changes if an error occurs during down()', async () => {
+    await villageSeeder.up(sequelize.getQueryInterface());
+
+    // Mock queryInterface.bulkDelete to throw an error when deleting 'villages'
+    const originalBulkDelete = sequelize.getQueryInterface().bulkDelete.bind(sequelize.getQueryInterface());
+    const queryInterface = sequelize.getQueryInterface();
+
+    let callCount = 0;
+    jest.spyOn(queryInterface, 'bulkDelete').mockImplementation(async (table, where, options) => {
+      callCount += 1;
+      if (table === 'villages') {
+        throw new Error('Simulated database failure during village deletion');
+      }
+      return originalBulkDelete(table, where, options);
+    });
+
+    try {
+      await expect(villageSeeder.down(queryInterface)).rejects.toThrow(
+        'Simulated database failure during village deletion',
+      );
+
+      // Verify transaction rollback: because it was atomic, names should NOT have been permanently deleted
+      const namesCount = await VillageName.count();
+      const villagesCount = await Village.count();
+      expect(namesCount).toBe(18);
+      expect(villagesCount).toBe(5);
+    } finally {
+      queryInterface.bulkDelete.mockRestore();
     }
   });
 });
