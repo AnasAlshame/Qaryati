@@ -1,0 +1,719 @@
+openapi: 3.1.0
+info:
+  title: Qaryati API - Palestinian Villages Knowledge Platform
+  version: 0.1.0
+  description: |
+    Qaryati is an API-centric backend platform for organizing reliable, structured information about Palestinian villages.
+    This OpenAPI 3.1.0 specification documents the Village Core and Shared Infrastructure endpoints implemented by Person 1
+    (Project Setup + Village Core) for the Advanced Software Engineering Course (Fall 2026, Dr. Amjad AbuHassan).
+  contact:
+    name: Qaryati Engineering Team (Person 1 - Village Core)
+    url: https://github.com/AnasAlshame/Qaryati
+servers:
+  - url: http://localhost:3000
+    description: Local Docker / Development Server
+  - url: http://127.0.0.1:3000
+    description: Loopback Development Server
+
+tags:
+  - name: Health
+    description: System health and operational readiness
+  - name: Villages
+    description: Village identity, administrative affiliation, and core attributes
+  - name: Village Names
+    description: Multi-type, multilingual village name normalization management
+
+paths:
+  /api/v1/health:
+    get:
+      operationId: getHealth
+      tags:
+        - Health
+      summary: Health check and service readiness
+      description: Returns operational health status, ISO timestamp, service identifier, and database connectivity.
+      responses:
+        '200':
+          description: Service is healthy and database is connected
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  success:
+                    type: boolean
+                    example: true
+                  data:
+                    type: object
+                    properties:
+                      status:
+                        type: string
+                        example: ok
+                      database:
+                        type: string
+                        example: connected
+                      timestamp:
+                        type: string
+                        format: date-time
+                        example: '2026-11-23T14:30:00.000Z'
+                    required:
+                      - status
+                      - database
+                      - timestamp
+                required:
+                  - success
+                  - data
+
+  /api/v1/villages:
+    post:
+      operationId: createVillage
+      tags:
+        - Villages
+      summary: Create a new village entity
+      description: |
+        Creates a new village with its mandatory primary Arabic CURRENT name, optional English CURRENT name,
+        optional naming origin, and mandatory foreign key to an administrative Governorate.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateVillageRequest'
+      responses:
+        '201':
+          description: Village created successfully
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/VillageSingleResponse'
+        '400':
+          $ref: '#/components/responses/ValidationError'
+        '404':
+          $ref: '#/components/responses/NotFoundError'
+        '409':
+          $ref: '#/components/responses/ConflictError'
+
+    get:
+      operationId: listVillages
+      tags:
+        - Villages
+      summary: List villages with search, filter, sort, and pagination
+      description: |
+        Retrieves a paginated list of villages.
+        Supports case-insensitive substring search across all name categories (CURRENT, ALTERNATIVE, HISTORICAL, TRANSLITERATION, FORMER),
+        governorate filtering, whitelisted sorting (name, createdAt, updatedAt), and ascending/descending order.
+      parameters:
+        - name: page
+          in: query
+          description: Page number (1-based, default 1)
+          schema:
+            type: integer
+            minimum: 1
+            default: 1
+        - name: limit
+          in: query
+          description: Number of records per page (default 20, max 100)
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+            default: 20
+        - name: search
+          in: query
+          description: Substring match across all Arabic/English names and variants (1-100 characters, literal wildcard escaping applied)
+          schema:
+            type: string
+            minLength: 1
+            maxLength: 100
+        - name: governorateId
+          in: query
+          description: Filter by Governorate UUID
+          schema:
+            type: string
+            format: uuid
+        - name: sort
+          in: query
+          description: Sort field
+          schema:
+            type: string
+            enum: [name, createdAt, updatedAt]
+            default: name
+        - name: order
+          in: query
+          description: Sort direction
+          schema:
+            type: string
+            enum: [asc, desc]
+            default: asc
+      responses:
+        '200':
+          description: Paginated list of villages
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/VillageListResponse'
+        '400':
+          $ref: '#/components/responses/ValidationError'
+
+  /api/v1/villages/{id}:
+    get:
+      operationId: getVillageById
+      tags:
+        - Villages
+      summary: Retrieve village by ID
+      description: Retrieves complete village entity details including administrative governorate and all normalized name records.
+      parameters:
+        - name: id
+          in: path
+          required: true
+          description: Village UUID
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '200':
+          description: Village details retrieved successfully
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/VillageSingleResponse'
+        '400':
+          $ref: '#/components/responses/ValidationError'
+        '404':
+          $ref: '#/components/responses/NotFoundError'
+
+    patch:
+      operationId: updateVillage
+      tags:
+        - Villages
+      summary: Partially update village
+      description: Updates village attributes such as primary Arabic/English CURRENT names, naming origin, or governorate. At least one field must be provided.
+      parameters:
+        - name: id
+          in: path
+          required: true
+          description: Village UUID
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UpdateVillageRequest'
+      responses:
+        '200':
+          description: Village updated successfully
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/VillageSingleResponse'
+        '400':
+          $ref: '#/components/responses/ValidationError'
+        '404':
+          $ref: '#/components/responses/NotFoundError'
+        '409':
+          $ref: '#/components/responses/ConflictError'
+
+    delete:
+      operationId: deleteVillage
+      tags:
+        - Villages
+      summary: Delete village by ID
+      description: Deletes an existing village entity and cascades deletion to owned secondary name records.
+      parameters:
+        - name: id
+          in: path
+          required: true
+          description: Village UUID
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '204':
+          description: Village deleted successfully (no response body)
+        '400':
+          $ref: '#/components/responses/ValidationError'
+        '404':
+          $ref: '#/components/responses/NotFoundError'
+
+  /api/v1/villages/{id}/names:
+    get:
+      operationId: listVillageNames
+      tags:
+        - Village Names
+      summary: List all names for a village
+      description: Retrieves all current, alternative, historical, transliterated, and former names associated with the specified village.
+      parameters:
+        - name: id
+          in: path
+          required: true
+          description: Village UUID
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '200':
+          description: List of names associated with the village
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  success:
+                    type: boolean
+                    example: true
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/VillageNameItem'
+                required:
+                  - success
+                  - data
+        '400':
+          $ref: '#/components/responses/ValidationError'
+        '404':
+          $ref: '#/components/responses/NotFoundError'
+
+    post:
+      operationId: createVillageName
+      tags:
+        - Village Names
+      summary: Add secondary/historical name to a village
+      description: Adds an ALTERNATIVE, HISTORICAL, TRANSLITERATION, or FORMER name to an existing village.
+      parameters:
+        - name: id
+          in: path
+          required: true
+          description: Village UUID
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateVillageNameRequest'
+      responses:
+        '201':
+          description: Name created successfully
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  success:
+                    type: boolean
+                    example: true
+                  data:
+                    $ref: '#/components/schemas/VillageNameItem'
+                required:
+                  - success
+                  - data
+        '400':
+          $ref: '#/components/responses/ValidationError'
+        '404':
+          $ref: '#/components/responses/NotFoundError'
+        '409':
+          $ref: '#/components/responses/ConflictError'
+
+  /api/v1/villages/{id}/names/{nameId}:
+    patch:
+      operationId: updateVillageName
+      tags:
+        - Village Names
+      summary: Update a secondary village name
+      description: Updates the text, language, or category of an existing secondary/historical village name.
+      parameters:
+        - name: id
+          in: path
+          required: true
+          description: Village UUID
+          schema:
+            type: string
+            format: uuid
+        - name: nameId
+          in: path
+          required: true
+          description: VillageName UUID
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UpdateVillageNameRequest'
+      responses:
+        '200':
+          description: Village name updated successfully
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  success:
+                    type: boolean
+                    example: true
+                  data:
+                    $ref: '#/components/schemas/VillageNameItem'
+                required:
+                  - success
+                  - data
+        '400':
+          $ref: '#/components/responses/ValidationError'
+        '404':
+          $ref: '#/components/responses/NotFoundError'
+        '409':
+          $ref: '#/components/responses/ConflictError'
+
+    delete:
+      operationId: deleteVillageName
+      tags:
+        - Village Names
+      summary: Delete a secondary village name
+      description: Deletes a secondary/historical name. Primary CURRENT names cannot be deleted via this endpoint.
+      parameters:
+        - name: id
+          in: path
+          required: true
+          description: Village UUID
+          schema:
+            type: string
+            format: uuid
+        - name: nameId
+          in: path
+          required: true
+          description: VillageName UUID
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '204':
+          description: Village name deleted successfully (no response body)
+        '400':
+          $ref: '#/components/responses/ValidationError'
+        '404':
+          $ref: '#/components/responses/NotFoundError'
+
+components:
+  schemas:
+    CreateVillageRequest:
+      type: object
+      required:
+        - currentNameAr
+        - governorateId
+      additionalProperties: false
+      properties:
+        currentNameAr:
+          type: string
+          minLength: 1
+          maxLength: 255
+          pattern: '[\u0600-\u06FF]'
+          example: 'عين كارم'
+          description: Primary Arabic current name (mandatory, must contain Arabic characters).
+        currentNameEn:
+          type: string
+          minLength: 1
+          maxLength: 255
+          pattern: '[A-Za-z]'
+          example: 'Ein Karem'
+          description: Primary English current name (optional, must contain Latin characters).
+        nameOrigin:
+          type:
+            - string
+            - 'null'
+          maxLength: 5000
+          example: 'تعني نبع الكرم، وهي قرية تاريخية في محافظة القدس.'
+          description: Documented etymology / naming origin (optional, up to 5000 chars, nullable).
+        governorateId:
+          type: string
+          format: uuid
+          example: '10000000-0000-4000-8000-000000000009'
+          description: Valid UUID of administrative Governorate.
+
+    UpdateVillageRequest:
+      type: object
+      additionalProperties: false
+      description: At least one field must be provided.
+      properties:
+        currentNameAr:
+          type: string
+          minLength: 1
+          maxLength: 255
+          pattern: '[\u0600-\u06FF]'
+          example: 'عين كارم'
+        currentNameEn:
+          type:
+            - string
+            - 'null'
+          minLength: 1
+          maxLength: 255
+          pattern: '[A-Za-z]'
+          example: 'Ayn Karim'
+        nameOrigin:
+          type:
+            - string
+            - 'null'
+          maxLength: 5000
+          example: 'توثيق محدث لأصل التسمية'
+        governorateId:
+          type: string
+          format: uuid
+          example: '10000000-0000-4000-8000-000000000009'
+
+    CreateVillageNameRequest:
+      type: object
+      required:
+        - name
+        - language
+        - type
+      additionalProperties: false
+      properties:
+        name:
+          type: string
+          minLength: 1
+          maxLength: 255
+          example: '‘Ayn Karim'
+        language:
+          type: string
+          pattern: '^[a-z]{2,3}(?:-[A-Za-z0-9]+)*$'
+          example: 'en'
+        type:
+          type: string
+          enum: [ALTERNATIVE, HISTORICAL, TRANSLITERATION, FORMER]
+          example: 'TRANSLITERATION'
+
+    UpdateVillageNameRequest:
+      type: object
+      additionalProperties: false
+      description: At least one field must be provided.
+      properties:
+        name:
+          type: string
+          minLength: 1
+          maxLength: 255
+          example: 'Ain Karim'
+        language:
+          type: string
+          pattern: '^[a-z]{2,3}(?:-[A-Za-z0-9]+)*$'
+          example: 'en'
+        type:
+          type: string
+          enum: [ALTERNATIVE, HISTORICAL, TRANSLITERATION, FORMER]
+          example: 'TRANSLITERATION'
+
+    VillageNameItem:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+          example: '30000000-0000-4000-8000-000300000001'
+        villageId:
+          type: string
+          format: uuid
+          example: '20000000-0000-4000-8000-000000000003'
+        name:
+          type: string
+          example: 'عين كارم'
+        language:
+          type: string
+          example: 'ar'
+        type:
+          type: string
+          enum: [CURRENT, ALTERNATIVE, HISTORICAL, TRANSLITERATION, FORMER]
+          example: 'CURRENT'
+        createdAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
+      required:
+        - id
+        - villageId
+        - name
+        - language
+        - type
+        - createdAt
+        - updatedAt
+
+    GovernorateItem:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+          example: '10000000-0000-4000-8000-000000000009'
+        nameAr:
+          type: string
+          example: 'القدس'
+        nameEn:
+          type: string
+          example: 'Jerusalem'
+      required:
+        - id
+        - nameAr
+        - nameEn
+
+    VillageDetailItem:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+          example: '20000000-0000-4000-8000-000000000003'
+        currentNameAr:
+          type: string
+          example: 'عين كارم'
+        currentNameEn:
+          type:
+            - string
+            - 'null'
+          example: 'Ein Karem'
+        nameOrigin:
+          type:
+            - string
+            - 'null'
+          example: 'تعني نبع الكرم'
+        governorateId:
+          type: string
+          format: uuid
+          example: '10000000-0000-4000-8000-000000000009'
+        governorate:
+          $ref: '#/components/schemas/GovernorateItem'
+        names:
+          type: array
+          items:
+            $ref: '#/components/schemas/VillageNameItem'
+        createdAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
+      required:
+        - id
+        - currentNameAr
+        - governorateId
+        - governorate
+        - names
+        - createdAt
+        - updatedAt
+
+    PaginationMetadata:
+      type: object
+      properties:
+        page:
+          type: integer
+          example: 1
+        limit:
+          type: integer
+          example: 20
+        totalItems:
+          type: integer
+          example: 45
+        totalPages:
+          type: integer
+          example: 3
+      required:
+        - page
+        - limit
+        - totalItems
+        - totalPages
+
+    VillageSingleResponse:
+      type: object
+      properties:
+        success:
+          type: boolean
+          example: true
+        data:
+          $ref: '#/components/schemas/VillageDetailItem'
+      required:
+        - success
+        - data
+
+    VillageListResponse:
+      type: object
+      properties:
+        success:
+          type: boolean
+          example: true
+        data:
+          type: array
+          items:
+            $ref: '#/components/schemas/VillageDetailItem'
+        pagination:
+          $ref: '#/components/schemas/PaginationMetadata'
+      required:
+        - success
+        - data
+        - pagination
+
+    ErrorDetailItem:
+      type: object
+      properties:
+        path:
+          type: string
+          example: body.currentNameAr
+        message:
+          type: string
+          example: Arabic name must contain Arabic characters
+      required:
+        - path
+        - message
+
+    ErrorObject:
+      type: object
+      properties:
+        code:
+          type: string
+          example: VALIDATION_ERROR
+        message:
+          type: string
+          example: Request validation failed
+        details:
+          type: array
+          items:
+            $ref: '#/components/schemas/ErrorDetailItem'
+      required:
+        - code
+        - message
+
+    ErrorResponse:
+      type: object
+      properties:
+        success:
+          type: boolean
+          example: false
+        error:
+          $ref: '#/components/schemas/ErrorObject'
+      required:
+        - success
+        - error
+
+  responses:
+    ValidationError:
+      description: Invalid query, path parameter, or request body payload
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+
+    NotFoundError:
+      description: Requested resource was not found
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+
+    ConflictError:
+      description: Unique constraint conflict (e.g. duplicate village name per language/type)
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'

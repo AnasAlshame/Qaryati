@@ -14,6 +14,7 @@ import {
   initializeModels,
   Village,
   VillageName,
+  VILLAGE_NAME_TYPES,
 } from '../models';
 import type {
   ListVillagesInput,
@@ -81,7 +82,7 @@ export class VillageRepository {
             required: true,
             where: {
               type: {
-                [Op.in]: ['CURRENT', 'ALTERNATIVE', 'HISTORICAL', 'TRANSLITERATION'],
+                [Op.in]: Array.from(VILLAGE_NAME_TYPES),
               },
               name: { [Op.iLike]: searchPattern },
             },
