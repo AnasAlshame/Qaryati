@@ -1,5 +1,7 @@
 import type { Sequelize } from 'sequelize';
 import { Governorate } from './governorate.model';
+import { HistoricalEvent } from './historical-event.model';
+import { HistoricalOverview } from './historical-overview.model';
 import { Village } from './village.model';
 import { VillageName } from './village-name.model';
 
@@ -8,6 +10,8 @@ export const initializeModels = (sequelize: Sequelize) => {
     Governorate.initModel(sequelize);
     Village.initModel(sequelize);
     VillageName.initModel(sequelize);
+    HistoricalOverview.initModel(sequelize);
+    HistoricalEvent.initModel(sequelize);
 
     Governorate.hasMany(Village, {
       as: 'villages',
@@ -33,10 +37,21 @@ export const initializeModels = (sequelize: Sequelize) => {
       onUpdate: 'CASCADE',
       onDelete: 'CASCADE',
     });
+
+    // Village history (Person 4): each row is owned by its village.
+    const villageOwnedAssociation = {
+      foreignKey: 'villageId',
+      onUpdate: 'CASCADE',
+      onDelete: 'CASCADE',
+    } as const;
+    Village.hasMany(HistoricalOverview, { as: 'historicalOverviews', ...villageOwnedAssociation });
+    HistoricalOverview.belongsTo(Village, { as: 'village', ...villageOwnedAssociation });
+    Village.hasMany(HistoricalEvent, { as: 'historicalEvents', ...villageOwnedAssociation });
+    HistoricalEvent.belongsTo(Village, { as: 'village', ...villageOwnedAssociation });
   }
 
-  return { Governorate, Village, VillageName };
+  return { Governorate, Village, VillageName, HistoricalOverview, HistoricalEvent };
 };
 
-export { Governorate, Village, VillageName };
+export { Governorate, HistoricalEvent, HistoricalOverview, Village, VillageName };
 export { VILLAGE_NAME_TYPES } from './village-name.model';
