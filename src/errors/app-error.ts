@@ -38,6 +38,12 @@ export class ConflictError extends AppError {
   }
 }
 
+export class UnauthorizedError extends AppError {
+  constructor(message = 'Authentication is required', code = 'AUTHENTICATION_REQUIRED') {
+    super(message, 401, code);
+  }
+}
+
 export class RequestValidationError extends AppError {
   constructor(message = 'Request validation failed', details?: unknown) {
     super(message, 400, 'VALIDATION_ERROR', details);
