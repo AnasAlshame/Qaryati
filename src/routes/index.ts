@@ -1,6 +1,10 @@
 import { Router } from 'express';
 import { healthRouter } from './health.routes';
 import { villageRouter } from './village.routes';
+import { agriculturalProductRouter } from './agricultural-product.routes';
+import { authRouter } from './auth.routes';
+import { economyRouter } from './economy.routes';
+import { facilityRouter } from './facility.routes';
 import { sendSuccess } from '../utils/api-response';
 
 export const apiRouter = Router();
@@ -8,5 +12,18 @@ export const apiRouter = Router();
 apiRouter.get('/', (_req, res) =>
   sendSuccess(res, { name: 'Qaryati API', version: 'v1' }),
 );
+
 apiRouter.use('/health', healthRouter);
+
+apiRouter.use('/auth', authRouter);
+
+apiRouter.use('/economy', economyRouter);
+
+apiRouter.use('/facilities', facilityRouter);
+
+apiRouter.use(
+  '/villages/:villageId/agricultural-products',
+  agriculturalProductRouter,
+);
+
 apiRouter.use('/villages', villageRouter);
