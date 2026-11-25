@@ -1,7 +1,9 @@
 import type { Sequelize } from 'sequelize';
 import { Governorate } from './governorate.model';
+import { HeritageItem } from './heritage-item.model';
 import { HistoricalEvent } from './historical-event.model';
 import { HistoricalOverview } from './historical-overview.model';
+import { Landmark } from './landmark.model';
 import { Village } from './village.model';
 import { VillageName } from './village-name.model';
 
@@ -12,6 +14,8 @@ export const initializeModels = (sequelize: Sequelize) => {
     VillageName.initModel(sequelize);
     HistoricalOverview.initModel(sequelize);
     HistoricalEvent.initModel(sequelize);
+    HeritageItem.initModel(sequelize);
+    Landmark.initModel(sequelize);
 
     Governorate.hasMany(Village, {
       as: 'villages',
@@ -38,7 +42,7 @@ export const initializeModels = (sequelize: Sequelize) => {
       onDelete: 'CASCADE',
     });
 
-    // Village history (Person 4): each row is owned by its village.
+    // History, heritage and landmarks (Person 4): each row is owned by its village.
     const villageOwnedAssociation = {
       foreignKey: 'villageId',
       onUpdate: 'CASCADE',
@@ -48,10 +52,30 @@ export const initializeModels = (sequelize: Sequelize) => {
     HistoricalOverview.belongsTo(Village, { as: 'village', ...villageOwnedAssociation });
     Village.hasMany(HistoricalEvent, { as: 'historicalEvents', ...villageOwnedAssociation });
     HistoricalEvent.belongsTo(Village, { as: 'village', ...villageOwnedAssociation });
+    Village.hasMany(HeritageItem, { as: 'heritageItems', ...villageOwnedAssociation });
+    HeritageItem.belongsTo(Village, { as: 'village', ...villageOwnedAssociation });
+    Village.hasMany(Landmark, { as: 'landmarks', ...villageOwnedAssociation });
+    Landmark.belongsTo(Village, { as: 'village', ...villageOwnedAssociation });
   }
 
-  return { Governorate, Village, VillageName, HistoricalOverview, HistoricalEvent };
+  return {
+    Governorate,
+    Village,
+    VillageName,
+    HistoricalOverview,
+    HistoricalEvent,
+    HeritageItem,
+    Landmark,
+  };
 };
 
-export { Governorate, HistoricalEvent, HistoricalOverview, Village, VillageName };
+export {
+  Governorate,
+  HeritageItem,
+  HistoricalEvent,
+  HistoricalOverview,
+  Landmark,
+  Village,
+  VillageName,
+};
 export { VILLAGE_NAME_TYPES } from './village-name.model';
