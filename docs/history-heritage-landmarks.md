@@ -1,8 +1,8 @@
 # History, Heritage & Landmarks API (Person 4)
 
-Scope: village historical overview, dated timeline events, source/reference metadata.
-Heritage items, landmarks, and the shared audit trail are delivered in later milestones
-and will be added to this document.
+Scope: village historical overview, dated timeline events, cultural heritage items,
+physical landmarks, and source/reference metadata. The shared audit trail is delivered
+in a later milestone and will be added to this document.
 
 All responses follow the project envelope:
 
@@ -14,13 +14,33 @@ All responses follow the project envelope:
 ```text
 villages (Person 1)
  ├─< historical_overviews   village_id FK ON DELETE CASCADE, UNIQUE (village_id, revision)
- └─< historical_events      village_id FK ON DELETE CASCADE
+ ├─< historical_events      village_id FK ON DELETE CASCADE
+ ├─< heritage_items         village_id FK ON DELETE CASCADE, UNIQUE (village_id, category, lower(name))
+ └─< landmarks              village_id FK ON DELETE CASCADE, UNIQUE (village_id, type, lower(name))
 ```
 
 | Table | Purpose | Key rules |
 |---|---|---|
 | `historical_overviews` | Narrative history of a village, stored as append-only revisions | `revision >= 1`; highest revision is current; non-blank `summary`; `sources` is a JSON array |
 | `historical_events` | Dated timeline entries | Partial dates (`start_year` required, month/day optional); `year <> 0`; day requires month; `end_year >= start_year`; unique per village on `(lower(title), start_year, start_month, start_day)` |
+| `heritage_items` | Intangible cultural practices | `category` enum; non-blank `name`; no location |
+| `landmarks` | Physical, locatable places | `type` enum; non-blank `name`; `latitude`/`longitude` both set or both null, within ±90/±180; optional `historical_period` |
+
+### Heritage item vs. landmark
+
+The distinction is **practice vs. place**:
+
+| | `HeritageItem` (cultural practice) | `Landmark` (physical place) |
+|---|---|---|
+| Examples | Embroidery, olive-oil pressing, a traditional dish, terrace farming, a wedding custom | A spring, an archaeological tell, an old mosque or church, a traditional stone house, a viewpoint |
+| Values | `CRAFT`, `FOOD`, `AGRICULTURAL_PRACTICE`, `CUSTOM`, `FOLKLORE`, `MUSIC_DANCE`, `DRESS`, `OTHER` | `ARCHAEOLOGICAL_SITE`, `TRADITIONAL_BUILDING`, `SPRING`, `RELIGIOUS_SITE`, `VIEWPOINT`, `OTHER` |
+| Location | None | Optional coordinates |
+
+A practice tied to a place, such as olive pressing at an old press building, is recorded
+twice: the press as a `TRADITIONAL_BUILDING` landmark and the pressing as an
+`AGRICULTURAL_PRACTICE` heritage item. The two sets of values never overlap, so the API
+rejects a landmark type used as a heritage category and a heritage category used as a
+landmark type.
 
 ### Why the overview is a separate table
 
@@ -184,13 +204,107 @@ A village with no history returns `overview: null` and `events: []`.
 
 Errors: `400 VALIDATION_ERROR` (invalid UUID or query), `404 VILLAGE_NOT_FOUND`.
 
+### POST /api/v1/heritage
+
+Requires authentication (see above).
+
+```json
+{
+  "villageId": "uuid",
+  "category": "AGRICULTURAL_PRACTICE",
+  "name": "Dry-stone terracing (1–255 chars)",
+  "description": "optional, nullable, max 10000 chars",
+  "sources": [{ "title": "Agricultural survey", "year": 1990 }]
+}
+```
+
+Response `201`:
+
+```json
+{
+  "success": true,
+  "data": {
+    "id": "uuid",
+    "villageId": "uuid",
+    "category": "AGRICULTURAL_PRACTICE",
+    "name": "Dry-stone terracing",
+    "description": null,
+    "sources": [{ "title": "Agricultural survey", "year": 1990 }],
+    "createdAt": "2026-11-25T10:00:00.000Z",
+    "updatedAt": "2026-11-25T10:00:00.000Z"
+  }
+}
+```
+
+Errors:
+
+| Status | Code | When |
+|---|---|---|
+| 400 | `VALIDATION_ERROR` | Invalid UUID; unknown `category` (including landmark types); blank `name`; unknown field such as `coordinates` or a client-supplied actor; invalid source |
+| 401 | `AUTHENTICATION_REQUIRED` | No trusted `req.user` |
+| 404 | `VILLAGE_NOT_FOUND` | Village does not exist |
+| 409 | `HERITAGE_ITEM_ALREADY_EXISTS` | Same village, category, and case-insensitive name; `details: { existingHeritageItemId }` |
+
+### GET /api/v1/heritage/:villageId
+
+Query: `page` (default 1), `limit` (default 20, max 100), optional `category`. Unknown query
+parameters are rejected. Order: `category`, `name`, `id`.
+
+Response `200`: `{ "success": true, "data": [ <heritage item> ], "pagination": {...} }`.
+A village with no items returns `data: []`.
+
+Errors: `400 VALIDATION_ERROR`, `404 VILLAGE_NOT_FOUND`.
+
+### POST /api/v1/landmarks
+
+Requires authentication (see above).
+
+```json
+{
+  "villageId": "uuid",
+  "type": "ARCHAEOLOGICAL_SITE",
+  "name": "Village tell (1–255 chars)",
+  "description": "optional, nullable",
+  "historicalPeriod": "Bronze Age (optional, nullable)",
+  "coordinates": { "latitude": 31.912345, "longitude": 35.212345 },
+  "sources": [{ "title": "Excavation report", "year": 1972 }]
+}
+```
+
+`coordinates` is optional. When present, both `latitude` (−90 to 90) and `longitude`
+(−180 to 180) are required numbers. They are stored as `DECIMAL(9,6)`, which is about 0.1 m
+precision.
+
+Response `201`: `data` contains `id`, `villageId`, `type`, `name`, `description`,
+`historicalPeriod`, `coordinates` (`{ latitude, longitude }` as numbers, or `null`),
+`sources`, `createdAt`, `updatedAt`.
+
+Errors:
+
+| Status | Code | When |
+|---|---|---|
+| 400 | `VALIDATION_ERROR` | Invalid UUID; unknown `type` (including heritage categories); blank `name`; coordinates out of range, incomplete, or not numbers; unknown field; invalid source |
+| 401 | `AUTHENTICATION_REQUIRED` | No trusted `req.user` |
+| 404 | `VILLAGE_NOT_FOUND` | Village does not exist |
+| 409 | `LANDMARK_ALREADY_EXISTS` | Same village, type, and case-insensitive name; `details: { existingLandmarkId }` |
+
+### GET /api/v1/landmarks/:villageId
+
+Query: `page` (default 1), `limit` (default 20, max 100), optional `type`. Unknown query
+parameters are rejected. Order: `type`, `name`, `id`.
+
+Response `200`: `{ "success": true, "data": [ <landmark> ], "pagination": {...} }`.
+A village with no landmarks returns `data: []`.
+
+Errors: `400 VALIDATION_ERROR`, `404 VILLAGE_NOT_FOUND`.
+
 ## Tests
 
 | Layer | File |
 |---|---|
-| Unit (service) | `tests/history-service.test.js`, `tests/partial-date.test.js` |
-| HTTP (Supertest, mocked service) | `tests/history-http.test.js` |
-| PostgreSQL integration | `tests/integration/history.integration.test.js` |
+| Unit (service) | `tests/history-service.test.js`, `tests/partial-date.test.js`, `tests/heritage-landmark-service.test.js` |
+| HTTP (Supertest, mocked service) | `tests/history-http.test.js`, `tests/heritage-landmark-http.test.js` |
+| PostgreSQL integration | `tests/integration/history.integration.test.js`, `tests/integration/heritage-landmark.integration.test.js` |
 
 Run inside Docker:
 
