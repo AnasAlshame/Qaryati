@@ -1,10 +1,14 @@
 import type { Request, Response } from 'express';
 import type { CreateHistoryEntryInput, GetHistoryInput } from '../interfaces/history.interface';
+import { getAuthenticatedActor } from '../middleware/require-actor';
 import { historyService } from '../services/history.service';
 import { sendSuccess } from '../utils/api-response';
 
 export const createHistoryEntry = async (req: Request, res: Response) => {
-  const entry = await historyService.create(req.validated.body as CreateHistoryEntryInput);
+  const entry = await historyService.create(
+    req.validated.body as CreateHistoryEntryInput,
+    getAuthenticatedActor(req),
+  );
   return sendSuccess(res, entry, { statusCode: 201 });
 };
 

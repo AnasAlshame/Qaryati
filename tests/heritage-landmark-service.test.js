@@ -2,6 +2,7 @@ const { HeritageService } = require('../src/services/heritage.service');
 const { LandmarkService } = require('../src/services/landmark.service');
 
 const villageId = '11111111-1111-4111-8111-111111111111';
+const actor = { id: 'fixture-editor-0001', role: 'EDITOR' };
 const now = new Date('2026-01-01T00:00:00.000Z');
 const asRecord = (plain) => ({ ...plain, get: () => plain });
 
@@ -10,6 +11,7 @@ const buildDeps = () => {
   return {
     transaction,
     database: { transaction: jest.fn((callback) => callback(transaction)) },
+    audit: { record: jest.fn().mockResolvedValue(undefined) },
     repository: {
       findVillageById: jest.fn().mockResolvedValue({ id: villageId }),
       findDuplicate: jest.fn().mockResolvedValue(null),
@@ -31,17 +33,33 @@ describe('HeritageService', () => {
     updatedAt: now,
   };
 
-  it('creates a heritage item with sources inside a transaction', async () => {
-    const { repository, database, transaction } = buildDeps();
+  it('creates a heritage item with sources and audits it in the same transaction', async () => {
+    const { repository, database, audit, transaction } = buildDeps();
     repository.create.mockResolvedValue(asRecord(heritagePlain));
-    const service = new HeritageService(repository, database);
+    const service = new HeritageService(repository, database, audit);
 
-    const result = await service.create({
-      villageId,
-      category: 'CRAFT',
-      name: 'Fixture embroidery',
-      sources: [{ title: 'Fixture source' }],
-    });
+    const result = await service.create(
+      {
+        villageId,
+        category: 'CRAFT',
+        name: 'Fixture embroidery',
+        sources: [{ title: 'Fixture source' }],
+      },
+      actor,
+    );
+
+    expect(audit.record).toHaveBeenCalledWith(
+      {
+        actor,
+        action: 'CREATE',
+        entityType: 'HeritageItem',
+        entityId: 'heritage-1',
+        villageId,
+        before: null,
+        after: heritagePlain,
+      },
+      transaction,
+    );
 
     expect(result).toEqual(heritagePlain);
     expect(repository.findVillageById).toHaveBeenCalledWith(villageId, {
@@ -61,35 +79,47 @@ describe('HeritageService', () => {
   });
 
   it('rejects duplicates per village and category', async () => {
-    const { repository, database } = buildDeps();
+    const { repository, database, audit } = buildDeps();
     repository.findDuplicate.mockResolvedValue({ id: 'heritage-existing' });
-    const service = new HeritageService(repository, database);
+    const service = new HeritageService(repository, database, audit);
 
     await expect(
-      service.create({ villageId, category: 'FOOD', name: 'Fixture dish' }),
+      service.create({ villageId, category: 'FOOD', name: 'Fixture dish' }, actor),
     ).rejects.toMatchObject({
       statusCode: 409,
       code: 'HERITAGE_ITEM_ALREADY_EXISTS',
       details: { existingHeritageItemId: 'heritage-existing' },
     });
     expect(repository.create).not.toHaveBeenCalled();
+    expect(audit.record).not.toHaveBeenCalled();
+  });
+
+  it('propagates audit failures so the transaction rolls back', async () => {
+    const { repository, database, audit } = buildDeps();
+    repository.create.mockResolvedValue(asRecord(heritagePlain));
+    audit.record.mockRejectedValue(new Error('audit store unavailable'));
+    const service = new HeritageService(repository, database, audit);
+
+    await expect(
+      service.create({ villageId, category: 'CRAFT', name: 'Fixture embroidery' }, actor),
+    ).rejects.toThrow('audit store unavailable');
   });
 
   it('returns VILLAGE_NOT_FOUND before writing', async () => {
-    const { repository, database } = buildDeps();
+    const { repository, database, audit } = buildDeps();
     repository.findVillageById.mockResolvedValue(null);
-    const service = new HeritageService(repository, database);
+    const service = new HeritageService(repository, database, audit);
 
     await expect(
-      service.create({ villageId, category: 'FOOD', name: 'Fixture dish' }),
+      service.create({ villageId, category: 'FOOD', name: 'Fixture dish' }, actor),
     ).rejects.toMatchObject({ statusCode: 404, code: 'VILLAGE_NOT_FOUND' });
     expect(repository.create).not.toHaveBeenCalled();
   });
 
   it('lists with category filter and pagination', async () => {
-    const { repository, database } = buildDeps();
+    const { repository, database, audit } = buildDeps();
     repository.findPage.mockResolvedValue({ rows: [asRecord(heritagePlain)], count: 21 });
-    const service = new HeritageService(repository, database);
+    const service = new HeritageService(repository, database, audit);
 
     const result = await service.listByVillage(villageId, { page: 2, limit: 20, category: 'CRAFT' });
 
@@ -104,9 +134,9 @@ describe('HeritageService', () => {
   });
 
   it('returns VILLAGE_NOT_FOUND when listing an unknown village', async () => {
-    const { repository, database } = buildDeps();
+    const { repository, database, audit } = buildDeps();
     repository.findVillageById.mockResolvedValue(null);
-    const service = new HeritageService(repository, database);
+    const service = new HeritageService(repository, database, audit);
 
     await expect(service.listByVillage(villageId, { page: 1, limit: 20 })).rejects.toMatchObject({
       code: 'VILLAGE_NOT_FOUND',
@@ -131,16 +161,30 @@ describe('LandmarkService', () => {
   };
 
   it('stores coordinates as separate columns and returns them as numbers', async () => {
-    const { repository, database, transaction } = buildDeps();
+    const { repository, database, audit, transaction } = buildDeps();
     repository.create.mockResolvedValue(asRecord(landmarkPlain));
-    const service = new LandmarkService(repository, database);
+    const service = new LandmarkService(repository, database, audit);
 
-    const result = await service.create({
-      villageId,
-      type: 'SPRING',
-      name: 'Fixture spring',
-      coordinates: { latitude: 31.95, longitude: 35.2 },
-    });
+    const result = await service.create(
+      {
+        villageId,
+        type: 'SPRING',
+        name: 'Fixture spring',
+        coordinates: { latitude: 31.95, longitude: 35.2 },
+      },
+      actor,
+    );
+
+    expect(audit.record).toHaveBeenCalledWith(
+      expect.objectContaining({
+        actor,
+        action: 'CREATE',
+        entityType: 'Landmark',
+        entityId: 'landmark-1',
+        after: expect.objectContaining({ coordinates: { latitude: 31.95, longitude: 35.2 } }),
+      }),
+      transaction,
+    );
 
     expect(repository.create).toHaveBeenCalledWith(
       {
@@ -160,32 +204,47 @@ describe('LandmarkService', () => {
   });
 
   it('returns null coordinates when the location is unknown', async () => {
-    const { repository, database } = buildDeps();
+    const { repository, database, audit } = buildDeps();
     repository.create.mockResolvedValue(
       asRecord({ ...landmarkPlain, latitude: null, longitude: null }),
     );
-    const service = new LandmarkService(repository, database);
+    const service = new LandmarkService(repository, database, audit);
 
-    const result = await service.create({ villageId, type: 'VIEWPOINT', name: 'Fixture viewpoint' });
+    const result = await service.create(
+      { villageId, type: 'VIEWPOINT', name: 'Fixture viewpoint' },
+      actor,
+    );
 
     expect(repository.create.mock.calls[0][0]).toMatchObject({ latitude: null, longitude: null });
     expect(result.coordinates).toBeNull();
   });
 
   it('rejects duplicates per village and type', async () => {
-    const { repository, database } = buildDeps();
+    const { repository, database, audit } = buildDeps();
     repository.findDuplicate.mockResolvedValue({ id: 'landmark-existing' });
-    const service = new LandmarkService(repository, database);
+    const service = new LandmarkService(repository, database, audit);
 
     await expect(
-      service.create({ villageId, type: 'SPRING', name: 'Fixture spring' }),
+      service.create({ villageId, type: 'SPRING', name: 'Fixture spring' }, actor),
     ).rejects.toMatchObject({ statusCode: 409, code: 'LANDMARK_ALREADY_EXISTS' });
+    expect(audit.record).not.toHaveBeenCalled();
+  });
+
+  it('propagates audit failures so the transaction rolls back', async () => {
+    const { repository, database, audit } = buildDeps();
+    repository.create.mockResolvedValue(asRecord(landmarkPlain));
+    audit.record.mockRejectedValue(new Error('audit store unavailable'));
+    const service = new LandmarkService(repository, database, audit);
+
+    await expect(
+      service.create({ villageId, type: 'SPRING', name: 'Fixture spring' }, actor),
+    ).rejects.toThrow('audit store unavailable');
   });
 
   it('lists with type filter and pagination', async () => {
-    const { repository, database } = buildDeps();
+    const { repository, database, audit } = buildDeps();
     repository.findPage.mockResolvedValue({ rows: [], count: 0 });
-    const service = new LandmarkService(repository, database);
+    const service = new LandmarkService(repository, database, audit);
 
     const result = await service.listByVillage(villageId, { page: 1, limit: 20, type: 'SPRING' });
 
@@ -201,12 +260,12 @@ describe('LandmarkService', () => {
   });
 
   it('returns VILLAGE_NOT_FOUND for an unknown village', async () => {
-    const { repository, database } = buildDeps();
+    const { repository, database, audit } = buildDeps();
     repository.findVillageById.mockResolvedValue(null);
-    const service = new LandmarkService(repository, database);
+    const service = new LandmarkService(repository, database, audit);
 
     await expect(
-      service.create({ villageId, type: 'SPRING', name: 'Fixture spring' }),
+      service.create({ villageId, type: 'SPRING', name: 'Fixture spring' }, actor),
     ).rejects.toMatchObject({ code: 'VILLAGE_NOT_FOUND' });
   });
 });

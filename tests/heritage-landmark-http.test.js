@@ -7,7 +7,9 @@ jest.mock('../src/services/landmark.service', () => ({ landmarkService: mockLand
 const request = require('supertest');
 const { app } = require('../src/app');
 const { NotFoundError } = require('../src/errors/app-error');
-const { withActor } = require('./helpers/authenticated-app');
+const { FIXTURE_ACTOR, withActor } = require('./helpers/authenticated-app');
+
+const TRUSTED_ACTOR = { id: FIXTURE_ACTOR.id, role: FIXTURE_ACTOR.role };
 
 const villageId = '11111111-1111-4111-8111-111111111111';
 const authedApp = withActor(app);
@@ -26,14 +28,28 @@ describe('write endpoints require a trusted actor', () => {
   it.each([
     ['/api/v1/heritage', { villageId, category: 'FOOD', name: 'Fixture dish' }],
     ['/api/v1/landmarks', { villageId, type: 'SPRING', name: 'Fixture spring' }],
-  ])('POST %s returns 401 without req.user', async (path, body) => {
+  ])('POST %s returns 401 without an authenticated user', async (path, body) => {
     const response = await request(app).post(path).send(body);
 
     expect(response.status).toBe(401);
     expect(response.body).toEqual({
       success: false,
-      error: { code: 'AUTHENTICATION_REQUIRED', message: 'Authentication is required' },
+      error: { code: 'UNAUTHORIZED', message: 'Authentication required' },
     });
+    expect(mockHeritageService.create).not.toHaveBeenCalled();
+    expect(mockLandmarkService.create).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ['/api/v1/heritage', { villageId, category: 'FOOD', name: 'Fixture dish' }],
+    ['/api/v1/landmarks', { villageId, type: 'SPRING', name: 'Fixture spring' }],
+  ])('POST %s returns 403 for a VIEWER', async (path, body) => {
+    const viewerApp = withActor(app, { ...FIXTURE_ACTOR, role: 'VIEWER' });
+
+    const response = await request(viewerApp).post(path).send(body);
+
+    expect(response.status).toBe(403);
+    expect(response.body.error.code).toBe('FORBIDDEN');
     expect(mockHeritageService.create).not.toHaveBeenCalled();
     expect(mockLandmarkService.create).not.toHaveBeenCalled();
   });
@@ -54,7 +70,7 @@ describe('POST /api/v1/heritage', () => {
 
     expect(response.status).toBe(201);
     expect(response.body).toEqual({ success: true, data: { id: 'heritage-1' } });
-    expect(mockHeritageService.create).toHaveBeenCalledWith(body);
+    expect(mockHeritageService.create).toHaveBeenCalledWith(body, TRUSTED_ACTOR);
   });
 
   it.each([
@@ -124,7 +140,7 @@ describe('POST /api/v1/landmarks', () => {
     const response = await request(authedApp).post('/api/v1/landmarks').send(body);
 
     expect(response.status).toBe(201);
-    expect(mockLandmarkService.create).toHaveBeenCalledWith(body);
+    expect(mockLandmarkService.create).toHaveBeenCalledWith(body, TRUSTED_ACTOR);
   });
 
   it.each([

@@ -5,7 +5,9 @@ jest.mock('../src/services/history.service', () => ({ historyService: mockHistor
 const request = require('supertest');
 const { app } = require('../src/app');
 const { ConflictError, NotFoundError } = require('../src/errors/app-error');
-const { withActor } = require('./helpers/authenticated-app');
+const { FIXTURE_ACTOR, withActor } = require('./helpers/authenticated-app');
+
+const TRUSTED_ACTOR = { id: FIXTURE_ACTOR.id, role: FIXTURE_ACTOR.role };
 
 const villageId = '11111111-1111-4111-8111-111111111111';
 const authedApp = withActor(app);
@@ -24,9 +26,55 @@ describe('POST /api/v1/history authentication', () => {
     expect(response.status).toBe(401);
     expect(response.body).toEqual({
       success: false,
-      error: { code: 'AUTHENTICATION_REQUIRED', message: 'Authentication is required' },
+      error: { code: 'UNAUTHORIZED', message: 'Authentication required' },
     });
     expect(mockHistoryService.create).not.toHaveBeenCalled();
+  });
+
+  it('returns 401 for an inactive account', async () => {
+    const inactiveApp = withActor(app, { ...FIXTURE_ACTOR, isActive: false });
+
+    const response = await request(inactiveApp).post('/api/v1/history').send(validEvent);
+
+    expect(response.status).toBe(401);
+    expect(mockHistoryService.create).not.toHaveBeenCalled();
+  });
+
+  it('returns 403 for a VIEWER and never reaches the service', async () => {
+    const viewerApp = withActor(app, { ...FIXTURE_ACTOR, role: 'VIEWER' });
+
+    const response = await request(viewerApp).post('/api/v1/history').send(validEvent);
+
+    expect(response.status).toBe(403);
+    expect(response.body).toEqual({
+      success: false,
+      error: { code: 'FORBIDDEN', message: 'Insufficient permissions' },
+    });
+    expect(mockHistoryService.create).not.toHaveBeenCalled();
+  });
+
+  it('allows an ADMIN to write', async () => {
+    mockHistoryService.create.mockResolvedValue({ entryType: 'EVENT', id: 'event-1' });
+    const adminApp = withActor(app, { ...FIXTURE_ACTOR, id: 'fixture-admin-0001', role: 'ADMIN' });
+
+    const response = await request(adminApp).post('/api/v1/history').send(validEvent);
+
+    expect(response.status).toBe(201);
+    expect(mockHistoryService.create).toHaveBeenCalledWith(validEvent, {
+      id: 'fixture-admin-0001',
+      role: 'ADMIN',
+    });
+  });
+
+  it('keeps reads public', async () => {
+    mockHistoryService.getByVillage.mockResolvedValue({
+      history: { villageId, overview: null, events: [] },
+      pagination: { page: 1, limit: 50, totalItems: 0, totalPages: 0 },
+    });
+
+    const response = await request(app).get(`/api/v1/history/${villageId}`);
+
+    expect(response.status).toBe(200);
   });
 
   it('does not accept a client-supplied actor in the body', async () => {
@@ -47,7 +95,7 @@ describe('POST /api/v1/history', () => {
 
     expect(response.status).toBe(201);
     expect(response.body).toEqual({ success: true, data: { entryType: 'EVENT', id: 'event-1' } });
-    expect(mockHistoryService.create).toHaveBeenCalledWith(validEvent);
+    expect(mockHistoryService.create).toHaveBeenCalledWith(validEvent, TRUSTED_ACTOR);
   });
 
   it('creates an overview revision with trimmed text and sources', async () => {
@@ -61,12 +109,15 @@ describe('POST /api/v1/history', () => {
     });
 
     expect(response.status).toBe(201);
-    expect(mockHistoryService.create).toHaveBeenCalledWith({
-      entryType: 'OVERVIEW',
-      villageId,
-      summary: 'Fixture overview',
-      sources: [{ title: 'Fixture book', year: 1985, url: 'https://example.org/book' }],
-    });
+    expect(mockHistoryService.create).toHaveBeenCalledWith(
+      {
+        entryType: 'OVERVIEW',
+        villageId,
+        summary: 'Fixture overview',
+        sources: [{ title: 'Fixture book', year: 1985, url: 'https://example.org/book' }],
+      },
+      TRUSTED_ACTOR,
+    );
   });
 
   it.each([

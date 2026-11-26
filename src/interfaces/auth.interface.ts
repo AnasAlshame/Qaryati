@@ -1,11 +1,17 @@
 /**
- * Minimal identity contract that Person 4's audit trail consumes.
+ * Identity contract consumed by Person 4's write endpoints and audit trail.
  *
- * Person 5 owns authentication. Their middleware is expected to verify the JWT and set
- * `req.user` with at least these fields. Nothing in this codebase reads an actor from
- * request bodies, query strings, or headers.
+ * Mirrors the shape Person 5's `requireAuthentication` middleware assigns to
+ * `req.authenticatedUser` after verifying a JWT (branch `thaer`). Only the fields read
+ * here are declared. When that middleware is merged, its declaration replaces this one.
+ * Nothing in this codebase reads an actor from request bodies, query strings, or headers.
  */
 export interface AuthenticatedUser {
   id: string;
-  role?: string;
+  role: string;
+  email?: string;
+  isActive?: boolean;
 }
+
+/** Roles allowed to create history, heritage and landmark records. */
+export const WRITE_ROLES: readonly string[] = ['ADMIN', 'EDITOR'];

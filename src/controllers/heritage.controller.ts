@@ -3,11 +3,15 @@ import type {
   CreateHeritageItemInput,
   ListHeritageItemsInput,
 } from '../interfaces/heritage.interface';
+import { getAuthenticatedActor } from '../middleware/require-actor';
 import { heritageService } from '../services/heritage.service';
 import { sendSuccess } from '../utils/api-response';
 
 export const createHeritageItem = async (req: Request, res: Response) => {
-  const item = await heritageService.create(req.validated.body as CreateHeritageItemInput);
+  const item = await heritageService.create(
+    req.validated.body as CreateHeritageItemInput,
+    getAuthenticatedActor(req),
+  );
   return sendSuccess(res, item, { statusCode: 201 });
 };
 

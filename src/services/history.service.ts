@@ -1,6 +1,7 @@
 import type { Sequelize, Transaction } from 'sequelize';
 import { sequelize } from '../config/database';
 import { ConflictError, NotFoundError } from '../errors/app-error';
+import type { AuditActor } from '../interfaces/audit.interface';
 import type {
   CreateHistoricalEventInput,
   CreateHistoryEntryInput,
@@ -10,6 +11,7 @@ import type {
 import type { Pagination } from '../interfaces/pagination.interface';
 import type { SourceReference } from '../interfaces/source-reference.interface';
 import { HistoryRepository, historyRepository } from '../repositories/history.repository';
+import { AuditService, auditService } from './audit.service';
 
 interface PlainRecord<T> {
   get(options: { plain: true }): T;
@@ -85,16 +87,17 @@ export class HistoryService {
   constructor(
     private readonly repository: HistoryRepository = historyRepository,
     private readonly database: Pick<Sequelize, 'transaction'> = sequelize,
+    private readonly audit: AuditService = auditService,
   ) {}
 
   /**
-   * Each write runs in one transaction, which is where the audit record will be added
-   * so that the change and its audit entry commit or roll back together.
+   * Each write and its audit record run in one transaction: if auditing fails, the
+   * write is rolled back.
    */
-  create(input: CreateHistoryEntryInput) {
+  create(input: CreateHistoryEntryInput, actor: AuditActor) {
     return input.entryType === 'OVERVIEW'
-      ? this.createOverviewRevision(input)
-      : this.createEvent(input);
+      ? this.createOverviewRevision(input, actor)
+      : this.createEvent(input, actor);
   }
 
   async getByVillage(villageId: string, options: GetHistoryInput) {
@@ -126,7 +129,7 @@ export class HistoryService {
    * must name the revision it edited (`baseRevision`). If someone else published a newer
    * revision in the meantime, the write is rejected with 409 instead of discarding it.
    */
-  private createOverviewRevision(input: CreateOverviewInput) {
+  private createOverviewRevision(input: CreateOverviewInput, actor: AuditActor) {
     return this.database.transaction(async (transaction) => {
       await this.ensureVillageExists(input.villageId, transaction);
       const current = await this.repository.findCurrentOverview(input.villageId, {
@@ -155,11 +158,24 @@ export class HistoryService {
         throw error;
       }
 
-      return serializeOverview(created);
+      const overview = serializeOverview(created);
+      await this.audit.record(
+        {
+          actor,
+          action: 'CREATE',
+          entityType: 'HistoricalOverview',
+          entityId: overview.id,
+          villageId: input.villageId,
+          before: null,
+          after: { ...overview, supersedesRevision: currentRevision },
+        },
+        transaction,
+      );
+      return overview;
     });
   }
 
-  private createEvent(input: CreateHistoricalEventInput) {
+  private createEvent(input: CreateHistoricalEventInput, actor: AuditActor) {
     return this.database.transaction(async (transaction) => {
       await this.ensureVillageExists(input.villageId, transaction);
       const duplicate = await this.repository.findDuplicateEvent(
@@ -194,7 +210,20 @@ export class HistoryService {
         { transaction },
       );
 
-      return serializeEvent(created);
+      const event = serializeEvent(created);
+      await this.audit.record(
+        {
+          actor,
+          action: 'CREATE',
+          entityType: 'HistoricalEvent',
+          entityId: event.id,
+          villageId: input.villageId,
+          before: null,
+          after: event,
+        },
+        transaction,
+      );
+      return event;
     });
   }
 

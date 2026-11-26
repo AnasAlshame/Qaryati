@@ -6,7 +6,7 @@ declare global {
     interface Request {
       validated: ValidatedRequestData;
       /** Set only by trusted authentication middleware (Person 5). */
-      user?: AuthenticatedUser;
+      authenticatedUser?: AuthenticatedUser;
     }
   }
 }

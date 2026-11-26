@@ -1,6 +1,7 @@
 import type { Sequelize, Transaction } from 'sequelize';
 import { sequelize } from '../config/database';
 import { ConflictError, NotFoundError } from '../errors/app-error';
+import type { AuditActor } from '../interfaces/audit.interface';
 import type {
   CreateHeritageItemInput,
   ListHeritageItemsInput,
@@ -8,6 +9,7 @@ import type {
 import type { Pagination } from '../interfaces/pagination.interface';
 import type { SourceReference } from '../interfaces/source-reference.interface';
 import { HeritageRepository, heritageRepository } from '../repositories/heritage.repository';
+import { AuditService, auditService } from './audit.service';
 
 interface HeritageItemPlain {
   id: string;
@@ -41,10 +43,11 @@ export class HeritageService {
   constructor(
     private readonly repository: HeritageRepository = heritageRepository,
     private readonly database: Pick<Sequelize, 'transaction'> = sequelize,
+    private readonly audit: AuditService = auditService,
   ) {}
 
-  /** Runs in one transaction, which is where the audit record will be added. */
-  create(input: CreateHeritageItemInput) {
+  /** The write and its audit record commit or roll back together. */
+  create(input: CreateHeritageItemInput, actor: AuditActor) {
     return this.database.transaction(async (transaction) => {
       await this.ensureVillageExists(input.villageId, transaction);
       const duplicate = await this.repository.findDuplicate(
@@ -71,7 +74,20 @@ export class HeritageService {
         },
         { transaction },
       );
-      return serializeHeritageItem(created);
+      const item = serializeHeritageItem(created);
+      await this.audit.record(
+        {
+          actor,
+          action: 'CREATE',
+          entityType: 'HeritageItem',
+          entityId: item.id,
+          villageId: input.villageId,
+          before: null,
+          after: item,
+        },
+        transaction,
+      );
+      return item;
     });
   }
 

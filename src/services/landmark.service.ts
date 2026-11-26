@@ -1,10 +1,12 @@
 import type { Sequelize, Transaction } from 'sequelize';
 import { sequelize } from '../config/database';
 import { ConflictError, NotFoundError } from '../errors/app-error';
+import type { AuditActor } from '../interfaces/audit.interface';
 import type { CreateLandmarkInput, ListLandmarksInput } from '../interfaces/landmark.interface';
 import type { Pagination } from '../interfaces/pagination.interface';
 import type { SourceReference } from '../interfaces/source-reference.interface';
 import { LandmarkRepository, landmarkRepository } from '../repositories/landmark.repository';
+import { AuditService, auditService } from './audit.service';
 
 interface LandmarkPlain {
   id: string;
@@ -46,10 +48,11 @@ export class LandmarkService {
   constructor(
     private readonly repository: LandmarkRepository = landmarkRepository,
     private readonly database: Pick<Sequelize, 'transaction'> = sequelize,
+    private readonly audit: AuditService = auditService,
   ) {}
 
-  /** Runs in one transaction, which is where the audit record will be added. */
-  create(input: CreateLandmarkInput) {
+  /** The write and its audit record commit or roll back together. */
+  create(input: CreateLandmarkInput, actor: AuditActor) {
     return this.database.transaction(async (transaction) => {
       await this.ensureVillageExists(input.villageId, transaction);
       const duplicate = await this.repository.findDuplicate(
@@ -79,7 +82,20 @@ export class LandmarkService {
         },
         { transaction },
       );
-      return serializeLandmark(created);
+      const landmark = serializeLandmark(created);
+      await this.audit.record(
+        {
+          actor,
+          action: 'CREATE',
+          entityType: 'Landmark',
+          entityId: landmark.id,
+          villageId: input.villageId,
+          before: null,
+          after: landmark,
+        },
+        transaction,
+      );
+      return landmark;
     });
   }
 
