@@ -1,8 +1,8 @@
 # History, Heritage & Landmarks API (Person 4)
 
 Scope: village historical overview, dated timeline events, cultural heritage items,
-physical landmarks, and source/reference metadata. The shared audit trail is delivered
-in a later milestone and will be added to this document.
+physical landmarks, source/reference metadata, and the shared audit trail used by the
+whole team.
 
 All responses follow the project envelope:
 
@@ -17,6 +17,8 @@ villages (Person 1)
  ├─< historical_events      village_id FK ON DELETE CASCADE
  ├─< heritage_items         village_id FK ON DELETE CASCADE, UNIQUE (village_id, category, lower(name))
  └─< landmarks              village_id FK ON DELETE CASCADE, UNIQUE (village_id, type, lower(name))
+
+audit_logs                  village_id without FK; written by any module through AuditService
 ```
 
 | Table | Purpose | Key rules |
@@ -82,14 +84,91 @@ This milestone does not create a competing `sources` table.
   Two concurrent first writes are settled by the unique `(village_id, revision)` index:
   one wins and the other gets 409.
 
-## Authentication
+## Authentication and permissions
 
-`POST` endpoints require a trusted identity in `req.user`. Person 5's authentication
-middleware will set it after verifying a JWT. That middleware is not on `main` yet, so
-`POST` returns `401 AUTHENTICATION_REQUIRED` (fail closed). The API never takes the actor
-from the request body, query string, or headers. `GET` endpoints are public reads.
-Role-based permissions (for example, editor or admin only) are left to Person 5's
-authorization middleware.
+The identity comes from `req.authenticatedUser`. This follows Person 5's published
+contract on branch `thaer`, where `requireAuthentication` verifies the Bearer JWT and sets
+`{ id, email, role, isActive }`. That middleware is not on `main` yet. Until it is
+mounted, every `POST` fails closed with `401 UNAUTHORIZED`. The API never takes the actor
+from the request body, query string, or headers.
+
+| Who | `GET` | `POST` |
+|---|---|---|
+| Anonymous | Allowed (public reads) | `401 UNAUTHORIZED` |
+| Inactive account | Allowed | `401 UNAUTHORIZED` |
+| `VIEWER` | Allowed | `403 FORBIDDEN` |
+| `EDITOR`, `ADMIN` | Allowed | Allowed |
+
+Error codes and messages match Person 5's middleware. **Integration step when auth is
+merged:** mount `requireAuthentication` on `/api/v1/history`, `/heritage`, and
+`/landmarks` before these routers. `requireWriteAccess` stays as the role check, or can be
+replaced by `requireRole('ADMIN', 'EDITOR')` with the same result. In
+`src/interfaces/express.d.ts`, keep Person 5's `authenticatedUser` declaration. Mine
+declares only the fields read here.
+
+## Audit trail (shared)
+
+Every important change can be recorded in `audit_logs`:
+
+| Column | Meaning |
+|---|---|
+| `actor_id`, `actor_role` | Who acted, from `req.authenticatedUser` only |
+| `created_at` | When the change happened (append-only, no `updated_at`) |
+| `action` | `CREATE`, `UPDATE` or `DELETE` |
+| `entity_type`, `entity_id` | Which record changed, e.g. `Landmark` + its id |
+| `village_id` | Owning village, if any (no FK, so history survives village deletion) |
+| `changes` | JSONB `{ before, after }`. For `UPDATE`, only the changed fields are kept |
+
+Indexes: `(entity_type, entity_id)`, `(actor_id, created_at)`, `(village_id, created_at)`.
+
+**Atomicity.** `AuditService.record(entry, transaction)` requires the caller's
+transaction. The change and its audit row commit together. If the audit insert fails, the
+error propagates and the whole write rolls back (the client gets `500`, and no row and no
+audit entry is left). Integration tests prove this for every Person 4 write.
+
+**Sensitive data.** Before storing, values are converted to JSON and any key matching
+password, secret, token, authorization, API key, credential, cookie, session or hash is
+replaced with `[REDACTED]`.
+
+**Conflicts.** A rejected write, such as `409 OVERVIEW_REVISION_CONFLICT` or a duplicate,
+writes no audit row. An accepted overview revision records `supersedesRevision`, so the
+change history shows which account replaced which.
+
+There is no public audit endpoint. Reading the audit trail is an admin concern and can be
+added later with Person 5's `requireRole('ADMIN')`.
+
+### How teammates record their own changes
+
+Call `auditService.record` inside the same transaction as your write, and build the actor
+with `getAuthenticatedActor(req)` in the controller:
+
+```ts
+// controller
+const record = await populationService.update(id, body, getAuthenticatedActor(req));
+
+// service
+import { auditService } from './audit.service';
+import type { AuditActor } from '../interfaces/audit.interface';
+
+async update(id: string, input: UpdatePopulationInput, actor: AuditActor) {
+  return this.database.transaction(async (transaction) => {
+    const existing = await this.repository.findById(id, { transaction, lock: transaction.LOCK.UPDATE });
+    const before = serialize(existing);
+    const updated = await this.repository.update(existing, input, { transaction });
+    const after = serialize(updated);
+    await auditService.record(
+      { actor, action: 'UPDATE', entityType: 'PopulationRecord', entityId: id,
+        villageId: after.villageId, before, after },
+      transaction,
+    );
+    return after;
+  });
+}
+```
+
+Rules: always pass the transaction; never build the actor from request input; use the
+entity's model name as `entityType`. Inject `AuditService` through the constructor, the way
+Person 4's services do, if you want to mock it in unit tests.
 
 ## Endpoints
 
@@ -155,7 +234,8 @@ Errors:
 | Status | Code | When |
 |---|---|---|
 | 400 | `VALIDATION_ERROR` | Unknown `entryType`; invalid UUID; unknown field (including any client-supplied actor); blank text; year 0; day without month; impossible day (e.g. 1947-02-29); date in the future; end before start; bad source URL; `baseRevision < 1` |
-| 401 | `AUTHENTICATION_REQUIRED` | No trusted `req.user` |
+| 401 | `UNAUTHORIZED` | No authenticated user, or the account is inactive |
+| 403 | `FORBIDDEN` | Authenticated, but the role is not `ADMIN` or `EDITOR` |
 | 404 | `VILLAGE_NOT_FOUND` | Village does not exist |
 | 409 | `OVERVIEW_REVISION_CONFLICT` | `baseRevision` does not match the current revision; `details: { currentRevision, baseRevision }` |
 | 409 | `HISTORICAL_EVENT_ALREADY_EXISTS` | Exact duplicate event; `details: { existingEventId }` |
@@ -241,7 +321,8 @@ Errors:
 | Status | Code | When |
 |---|---|---|
 | 400 | `VALIDATION_ERROR` | Invalid UUID; unknown `category` (including landmark types); blank `name`; unknown field such as `coordinates` or a client-supplied actor; invalid source |
-| 401 | `AUTHENTICATION_REQUIRED` | No trusted `req.user` |
+| 401 | `UNAUTHORIZED` | No authenticated user, or the account is inactive |
+| 403 | `FORBIDDEN` | Authenticated, but the role is not `ADMIN` or `EDITOR` |
 | 404 | `VILLAGE_NOT_FOUND` | Village does not exist |
 | 409 | `HERITAGE_ITEM_ALREADY_EXISTS` | Same village, category, and case-insensitive name; `details: { existingHeritageItemId }` |
 
@@ -284,7 +365,8 @@ Errors:
 | Status | Code | When |
 |---|---|---|
 | 400 | `VALIDATION_ERROR` | Invalid UUID; unknown `type` (including heritage categories); blank `name`; coordinates out of range, incomplete, or not numbers; unknown field; invalid source |
-| 401 | `AUTHENTICATION_REQUIRED` | No trusted `req.user` |
+| 401 | `UNAUTHORIZED` | No authenticated user, or the account is inactive |
+| 403 | `FORBIDDEN` | Authenticated, but the role is not `ADMIN` or `EDITOR` |
 | 404 | `VILLAGE_NOT_FOUND` | Village does not exist |
 | 409 | `LANDMARK_ALREADY_EXISTS` | Same village, type, and case-insensitive name; `details: { existingLandmarkId }` |
 
@@ -302,9 +384,9 @@ Errors: `400 VALIDATION_ERROR`, `404 VILLAGE_NOT_FOUND`.
 
 | Layer | File |
 |---|---|
-| Unit (service) | `tests/history-service.test.js`, `tests/partial-date.test.js`, `tests/heritage-landmark-service.test.js` |
+| Unit (service) | `tests/history-service.test.js`, `tests/partial-date.test.js`, `tests/heritage-landmark-service.test.js`, `tests/audit-service.test.js` |
 | HTTP (Supertest, mocked service) | `tests/history-http.test.js`, `tests/heritage-landmark-http.test.js` |
-| PostgreSQL integration | `tests/integration/history.integration.test.js`, `tests/integration/heritage-landmark.integration.test.js` |
+| PostgreSQL integration | `tests/integration/history.integration.test.js`, `tests/integration/heritage-landmark.integration.test.js`, `tests/integration/audit.integration.test.js` |
 
 Run inside Docker:
 
@@ -315,5 +397,5 @@ docker compose exec api npm run test:village:integration   # runs every suite in
 ```
 
 Write endpoints are tested through `tests/helpers/authenticated-app.js`. This test double
-sets `req.user` the way the real authentication middleware will. Production code never
+sets `req.authenticatedUser` the way Person 5's middleware does. Production code never
 imports it.

@@ -102,6 +102,10 @@ docker compose exec api npm run test:village
 
 The integration suite clears Village Core tables in the test database. **Never point tests at development or shared data.**
 
+## Module Documentation
+
+- History, heritage, landmarks, and the shared audit trail: [docs/history-heritage-landmarks.md](docs/history-heritage-landmarks.md). To record your own module's changes, see its "How teammates record their own changes" section.
+
 ## Git Workflow
 
 1. Update your local `main`; create a feature branch from it.
