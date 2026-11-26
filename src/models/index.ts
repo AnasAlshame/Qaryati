@@ -1,4 +1,5 @@
 import type { Sequelize } from 'sequelize';
+import { AuditLog } from './audit-log.model';
 import { Governorate } from './governorate.model';
 import { HeritageItem } from './heritage-item.model';
 import { HistoricalEvent } from './historical-event.model';
@@ -16,6 +17,8 @@ export const initializeModels = (sequelize: Sequelize) => {
     HistoricalEvent.initModel(sequelize);
     HeritageItem.initModel(sequelize);
     Landmark.initModel(sequelize);
+    // Shared audit trail; intentionally not associated so records outlive their subject.
+    AuditLog.initModel(sequelize);
 
     Governorate.hasMany(Village, {
       as: 'villages',
@@ -66,10 +69,12 @@ export const initializeModels = (sequelize: Sequelize) => {
     HistoricalEvent,
     HeritageItem,
     Landmark,
+    AuditLog,
   };
 };
 
 export {
+  AuditLog,
   Governorate,
   HeritageItem,
   HistoricalEvent,
