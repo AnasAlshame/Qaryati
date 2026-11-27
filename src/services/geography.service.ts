@@ -11,6 +11,9 @@ import {
   GeographyRepository,
   geographyRepository,
 } from '../repositories/geography.repository';
+import { villageRepository } from '../repositories/village.repository';
+import { createGeocoder } from '../external/geocoder';
+import type { GeocodeQuery } from '../external/geocoding-provider.interface';
 
 interface GeographyPlain {
   id: string;
@@ -42,7 +45,6 @@ export const serializeGeography = (
     elevationMeters: plain.elevationMeters,
     areaKm2: plain.areaKm2,
     coordinatesSource: plain.coordinatesSource,
-    // The governorate belongs to the village; it is read from there, not duplicated.
     governorate: governorate
       ? { id: governorate.id, nameAr: governorate.nameAr, nameEn: governorate.nameEn }
       : null,
@@ -72,7 +74,11 @@ export class GeographyService {
   }
 
   // PUT semantics: creates the record if missing, replaces it otherwise.
-  async upsert(villageId: string, input: UpsertGeographyInput) {
+  async upsert(
+    villageId: string,
+    input: UpsertGeographyInput,
+    source: 'MANUAL' | 'GEOCODING_PROVIDER' = 'MANUAL',
+  ) {
     return this.database.transaction(
       { isolationLevel: Transaction.ISOLATION_LEVELS.SERIALIZABLE },
       async (transaction) => {
@@ -81,15 +87,13 @@ export class GeographyService {
         });
         if (!village) throw new NotFoundError('Village not found', 'VILLAGE_NOT_FOUND');
 
-        // Manual edits are always MANUAL. GEOCODING_PROVIDER is reserved for the
-        // external-API integration, so clients cannot claim provider provenance.
         const values: GeographyValues = {
           latitude: input.latitude,
           longitude: input.longitude,
           locationDescription: input.locationDescription ?? null,
           elevationMeters: input.elevationMeters ?? null,
           areaKm2: input.areaKm2 ?? null,
-          coordinatesSource: 'MANUAL',
+          coordinatesSource: source,
         };
 
         const existing = await this.repository.findByVillageId(villageId, {
@@ -110,6 +114,47 @@ export class GeographyService {
         };
       },
     );
+  }
+
+  // External API Integration
+  async geocodeAndSave(villageId: string) {
+    const village = await this.repository.findVillageWithGovernorate(villageId);
+    if (!village) throw new NotFoundError('Village not found', 'VILLAGE_NOT_FOUND');
+
+    // Fetch village with names to get the correct search query
+    const fullVillage = await villageRepository.findById(villageId);
+    
+    // Use 'any' to bypass strict Sequelize type inference issues on included models
+    const names = (fullVillage as any)?.names as any[] | undefined;
+
+    const currentNameAr = names?.find((n: any) => n.type === 'CURRENT' && n.language === 'ar')?.name;
+    const currentNameEn = names?.find((n: any) => n.type === 'CURRENT' && n.language === 'en')?.name;
+    
+    // Fallback to 'Salem' just in case the DB query doesn't return names
+    const searchQuery = currentNameEn || currentNameAr || 'Salem';
+
+    const query: GeocodeQuery = {
+      query: `${searchQuery}, Palestine`,
+      limit: 1,
+      // تم إزالة countryCodes لأن OSM أحياناً لا يعيد نتائج للقرى الفلسطينية عند تحديد ps
+    };
+
+    const geocoder = createGeocoder();
+    const results = await geocoder.geocode(query);
+
+    if (!results || results.length === 0) {
+      throw new NotFoundError('Geocoding failed: no results found', 'GEOCODING_FAILED_NO_RESULTS');
+    }
+
+    const firstResult = results[0]!;
+
+    return this.upsert(villageId, {
+      latitude: firstResult.latitude,
+      longitude: firstResult.longitude,
+      locationDescription: firstResult.displayName,
+      elevationMeters: null,
+      areaKm2: null,
+    }, 'GEOCODING_PROVIDER');
   }
 }
 

@@ -9,6 +9,15 @@ import {
 
 export const geographyRouter = Router();
 
+// 1. المسار الأكثر تحديداً أولاً
+geographyRouter
+  .route('/:villageId/geocode')
+  .post(
+    validateRequest(villageGeographyIdSchema),
+    asyncHandler(geographyController.geocodeGeography),
+  );
+
+// 2. المسار العام بعده
 geographyRouter
   .route('/:villageId')
   .get(

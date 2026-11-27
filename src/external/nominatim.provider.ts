@@ -43,9 +43,18 @@ export class NominatimProvider implements GeocodingProvider {
   async geocode(query: GeocodeQuery): Promise<GeocodeResult[]> {
     const cacheKey = this.buildCacheKey(query);
     const cached = this.cache.get(cacheKey);
-    if (cached) return cached;
+    
+    if (cached) {
+      console.log(`[Nominatim] Returning CACHED result for: "${query.query}"`);
+      return cached;
+    }
 
+    console.log(`[Nominatim] Fetching from API for: "${query.query}"`);
     const raw = await this.fetchWithRetry(query);
+    
+    // هاد اللوج هو الأهم عشان نعرف شو رجع من Nominatim
+    console.log(`[Nominatim] Raw response from API:`, JSON.stringify(raw, null, 2));
+
     const results: GeocodeResult[] = [];
     for (const item of raw) {
       const lat = Number(item.lat);
@@ -91,6 +100,7 @@ export class NominatimProvider implements GeocodingProvider {
           throw err;
         }
         const backoff = geocoderConfig.minIntervalMs * 2 ** attempt;
+        console.warn(`[Nominatim] Attempt ${attempt + 1} failed. Retrying in ${backoff}ms...`);
         await new Promise((resolve) => setTimeout(resolve, backoff));
       }
     }
@@ -107,12 +117,15 @@ export class NominatimProvider implements GeocodingProvider {
     url.searchParams.set('q', query.query);
     url.searchParams.set('format', 'json');
     url.searchParams.set('limit', String(query.limit ?? 1));
+    
     if (query.countryCodes?.length) {
       url.searchParams.set('countrycodes', query.countryCodes.join(','));
     }
     if (query.language) {
       url.searchParams.set('accept-language', query.language);
     }
+
+    console.log(`[Nominatim] Sending HTTP request to: ${url.toString()}`);
 
     const controller = new AbortController();
     const timeout = setTimeout(
@@ -128,6 +141,8 @@ export class NominatimProvider implements GeocodingProvider {
         },
         signal: controller.signal,
       });
+
+      console.log(`[Nominatim] Response HTTP Status: ${response.status}`);
 
       if (response.status === 429) {
         throw new ExternalServiceRateLimitedError();
@@ -155,9 +170,11 @@ export class NominatimProvider implements GeocodingProvider {
       if (err instanceof ExternalServiceError) throw err;
 
       if (err instanceof Error && err.name === 'AbortError') {
+        console.error('[Nominatim] Request timed out');
         throw new ExternalServiceTimeoutError();
       }
 
+      console.error('[Nominatim] Network Error:', err);
       throw new ExternalServiceUnavailableError(
         'Network error while calling geocoding provider',
       );

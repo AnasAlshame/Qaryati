@@ -19,4 +19,13 @@ export const upsertGeography = async (req: Request, res: Response) => {
   return sendSuccess(res, result.geography, {
     statusCode: result.created ? 201 : 200,
   });
+  
+};
+export const geocodeGeography = async (req: Request, res: Response) => {
+  const result = await geographyService.geocodeAndSave(
+    req.validated.params.villageId!,
+  );
+  return sendSuccess(res, result.geography, {
+    statusCode: result.created ? 201 : 200,
+  });
 };
