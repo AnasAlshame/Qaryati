@@ -114,3 +114,35 @@ Do not commit passwords, local environment files, or generated build artifacts.
 ## Course Deliverables
 
 Besides the implementation, the team must provide API documentation, an architecture diagram, a database ERD, at least **three ADRs**, security and configuration decisions, and k6 (or approved equivalent) performance measurements with before/after analysis. Document actual engineering decisions and results rather than placeholder claims.
+---
+
+## Geography & External API (Person 2)
+
+### Data Model & Database Decisions
+- **Geography**: Stores the coordinates, location description, elevation, area, and the source of coordinates (`MANUAL` or `GEOCODING_PROVIDER`). It has a 1-to-1 relationship with `Village`.
+- **NearbyPlace**: Represents cities, other villages, or landmarks near the main village. It can optionally link to another `Village` in the system via `relatedVillageId`.
+- **Constraints**: We used `DOUBLE PRECISION` instead of `DECIMAL` for coordinates to prevent Sequelize from returning strings and breaking TypeScript types.
+- **Data Integrity**: Added PostgreSQL `CHECK` constraints for valid Latitude (-90 to 90) and Longitude (-180 to 180).
+
+### Endpoints
+- `GET /api/v1/geography/:villageId`: Retrieves the geographic data for a specific village.
+- `PUT /api/v1/geography/:villageId`: Upserts geographic data manually. Sets the `coordinatesSource` to `MANUAL`.
+- `POST /api/v1/geography/:villageId/geocode`: Triggers the External API (Nominatim) to fetch the coordinates of the village and saves them. Sets the `coordinatesSource` to `GEOCODING_PROVIDER`.
+- `GET /api/v1/nearby-places/:villageId`: Lists nearby places for a specific village.
+- `POST /api/v1/nearby-places/:villageId`: Creates a new nearby place.
+- `PATCH /api/v1/nearby-places/:villageId/:placeId`: Updates a nearby place.
+- `DELETE /api/v1/nearby-places/:villageId/:placeId`: Deletes a nearby place.
+
+### External API Integration Architecture
+We integrated **OpenStreetMap Nominatim** as our geocoding provider. The integration follows the **Adapter/Provider pattern**:
+1. **Abstraction**: The application depends on a `GeocodingProvider` interface, not on Nominatim directly. This allows us to swap the provider (e.g., Google Maps) with minimal impact.
+2. **Resilience (Timeout & Retry)**: 
+   - Requests are aborted using `AbortController` if they exceed `GEOCODER_TIMEOUT_MS`.
+   - Transient errors (HTTP 5xx, 429) and network timeouts are retried with an exponential backoff strategy (`GEOCODER_MAX_RETRIES`).
+3. **Rate Limiting (Throttle)**: A custom `RequestThrottle` ensures we do not exceed Nominatim's policy of **1 request per second**.
+4. **Caching**: An in-memory `GeocodingCache` stores successful results for a configurable TTL (`GEOCODER_CACHE_TTL_SECONDS`). This prevents redundant external calls and improves response time for repeated requests.
+5. **Error Handling**: The `ExternalServiceError` hierarchy maps external failures (Timeout, Unavailable, Rejected, RateLimited) to appropriate HTTP statuses.
+
+### Provenance Rule (No Silent Overwrites)
+- If coordinates were added manually (`MANUAL`), the automatic geocoding process (`/geocode`) will **not** overwrite them silently. Manual data takes precedence. 
+- If a user explicitly triggers the `/geocode` endpoint, the system updates the source to `GEOCODING_PROVIDER` and replaces the manual data, but this requires an explicit user action.
