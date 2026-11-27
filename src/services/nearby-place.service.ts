@@ -1,12 +1,15 @@
-
 import { Sequelize, Transaction } from 'sequelize';
 import { sequelize } from '../config/database';
-import { NotFoundError } from '../errors/app-error';
+import {
+  ConflictError,
+  NotFoundError,
+  RequestValidationError,
+} from '../errors/app-error';
 import type {
   CreateNearbyPlaceInput,
   NearbyPlaceValues,
 } from '../interfaces/nearby-place.interface';
-import type { NearbyPlace } from '../models/nearby-place.model';
+import type { NearbyPlace, NearbyPlaceType } from '../models/nearby-place.model';
 import {
   NearbyPlaceRepository,
   nearbyPlaceRepository,
@@ -21,15 +24,28 @@ export class NearbyPlaceService {
   private async validateRelatedVillage(
     villageId: string,
     relatedVillageId: string | null,
+    type: NearbyPlaceType,
     transaction: Transaction,
   ): Promise<void> {
     if (!relatedVillageId) return;
 
+    // Consistency rule: a link to a stored village only makes sense for VILLAGE places.
+    if (type !== 'VILLAGE') {
+      throw new RequestValidationError('Request validation failed', [
+        {
+          path: 'body.relatedVillageId',
+          message: 'relatedVillageId is only allowed when type is VILLAGE',
+        },
+      ]);
+    }
+
     if (relatedVillageId === villageId) {
-      throw new NotFoundError(
-        'A village cannot be related to itself',
-        'INVALID_RELATED_VILLAGE',
-      );
+      throw new RequestValidationError('Request validation failed', [
+        {
+          path: 'body.relatedVillageId',
+          message: 'A village cannot be related to itself',
+        },
+      ]);
     }
 
     const relatedVillage = await this.repository.findVillageById(
@@ -41,6 +57,26 @@ export class NearbyPlaceService {
       throw new NotFoundError(
         'Related village not found',
         'RELATED_VILLAGE_NOT_FOUND',
+      );
+    }
+  }
+
+  private async ensureNoDuplicate(
+    villageId: string,
+    name: string,
+    type: NearbyPlaceType,
+    excludeId: string | undefined,
+    transaction: Transaction,
+  ): Promise<void> {
+    const duplicate = await this.repository.findDuplicate(villageId, name, type, {
+      excludeId,
+      transaction,
+    });
+
+    if (duplicate) {
+      throw new ConflictError(
+        'A nearby place with this name and type already exists for the village',
+        'NEARBY_PLACE_ALREADY_EXISTS',
       );
     }
   }
@@ -73,18 +109,27 @@ export class NearbyPlaceService {
           throw new NotFoundError('Village not found', 'VILLAGE_NOT_FOUND');
         }
 
+        const name = input.name.trim();
         const relatedVillageId = input.relatedVillageId ?? null;
 
         await this.validateRelatedVillage(
           villageId,
           relatedVillageId,
+          input.type,
+          transaction,
+        );
+        await this.ensureNoDuplicate(
+          villageId,
+          name,
+          input.type,
+          undefined,
           transaction,
         );
 
         const values: NearbyPlaceValues = {
           villageId,
           relatedVillageId,
-          name: input.name.trim(),
+          name,
           type: input.type,
           distanceKm: input.distanceKm ?? null,
           source: 'MANUAL',
@@ -127,6 +172,10 @@ export class NearbyPlaceService {
           );
         }
 
+        // Validate the final state of the record, not just the changed fields.
+        const targetName =
+          input.name !== undefined ? input.name.trim() : place.name;
+        const targetType = input.type ?? place.type;
         const relatedVillageId =
           input.relatedVillageId === undefined
             ? place.relatedVillageId
@@ -135,12 +184,20 @@ export class NearbyPlaceService {
         await this.validateRelatedVillage(
           villageId,
           relatedVillageId,
+          targetType,
+          transaction,
+        );
+        await this.ensureNoDuplicate(
+          villageId,
+          targetName,
+          targetType,
+          placeId,
           transaction,
         );
 
         const values: Partial<NearbyPlaceValues> = {};
 
-        if (input.name !== undefined) values.name = input.name.trim();
+        if (input.name !== undefined) values.name = targetName;
         if (input.type !== undefined) values.type = input.type;
 
         if (input.distanceKm !== undefined) {
@@ -151,6 +208,8 @@ export class NearbyPlaceService {
           values.relatedVillageId = input.relatedVillageId;
         }
 
+        // Design decision (document in an ADR): a manual edit marks the record as
+        // MANUAL, so it is not later overwritten by the external provider.
         values.source = 'MANUAL';
 
         const updated = await this.repository.updateNearbyPlace(
@@ -164,8 +223,8 @@ export class NearbyPlaceService {
     );
   }
 
-  async delete(villageId: string, placeId: string) {
-    return this.database.transaction(async (transaction) => {
+  async delete(villageId: string, placeId: string): Promise<void> {
+    await this.database.transaction(async (transaction) => {
       const place = await this.repository.findById(placeId, {
         transaction,
         lock: transaction.LOCK.UPDATE,
@@ -179,8 +238,6 @@ export class NearbyPlaceService {
       }
 
       await this.repository.deleteNearbyPlace(place, { transaction });
-
-      return { deleted: true };
     });
   }
 }

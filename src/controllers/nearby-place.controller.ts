@@ -1,4 +1,3 @@
-
 import type { Request, Response } from 'express';
 import type { CreateNearbyPlaceInput } from '../interfaces/nearby-place.interface';
 import { nearbyPlaceService } from '../services/nearby-place.service';
@@ -32,10 +31,10 @@ export const updateNearbyPlace = async (req: Request, res: Response) => {
 };
 
 export const deleteNearbyPlace = async (req: Request, res: Response) => {
-  const result = await nearbyPlaceService.delete(
+  await nearbyPlaceService.delete(
     req.validated.params.villageId!,
     req.validated.params.placeId!,
   );
 
-  return sendSuccess(res, result);
+  return res.status(204).send();
 };

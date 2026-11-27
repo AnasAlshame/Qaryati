@@ -1,4 +1,3 @@
-
 import { Router } from 'express';
 import * as nearbyPlaceController from '../controllers/nearby-place.controller';
 import { validateRequest } from '../middleware/validate-request';
@@ -23,9 +22,10 @@ nearbyPlaceRouter
     asyncHandler(nearbyPlaceController.createNearbyPlace),
   );
 
+// PATCH (not PUT): the body is a partial update, same convention as /villages/:id.
 nearbyPlaceRouter
   .route('/:villageId/:placeId')
-  .put(
+  .patch(
     validateRequest(updateNearbyPlaceSchema),
     asyncHandler(nearbyPlaceController.updateNearbyPlace),
   )
