@@ -17,3 +17,5 @@ export function createGeocoder(provider?: GeocodingProvider): Geocoder {
     geocode: (query) => impl.geocode(query),
   };
 }
+// Single shared instance: the throttle and the cache must be process-wide.
+export const geocoder: Geocoder = createGeocoder();

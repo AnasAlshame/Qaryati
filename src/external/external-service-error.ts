@@ -1,9 +1,12 @@
 // src/external/external-service-error.ts
 
-export class ExternalServiceError extends Error {
+import { AppError } from '../errors/app-error';
+
+// Extends AppError (like NotFoundError and ConflictError) so the shared error
+// handler turns it into the standard { success: false, error: { code, message } }.
+// `retryable` tells the client whether repeating the (idempotent) request can help.
+export class ExternalServiceError extends AppError {
   readonly retryable: boolean;
-  readonly statusCode: number;
-  readonly code: string;
 
   constructor(
     message: string,
@@ -11,12 +14,9 @@ export class ExternalServiceError extends Error {
     code: string,
     retryable = false,
   ) {
-    super(message);
+    super(message, statusCode, code);
     this.name = 'ExternalServiceError';
-    this.statusCode = statusCode;
-    this.code = code;
     this.retryable = retryable;
-    Object.setPrototypeOf(this, new.target.prototype);
   }
 }
 

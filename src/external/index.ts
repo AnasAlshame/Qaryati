@@ -12,7 +12,7 @@ export {
 export { RequestThrottle } from './request-throttle';
 export { GeocodingCache } from './geocoding-cache';
 export { NominatimProvider } from './nominatim.provider';
-export { createGeocoder } from './geocoder';
+export { createGeocoder, geocoder } from './geocoder';
 export type { Geocoder } from './geocoder';
 export type {
   GeocodingProvider,

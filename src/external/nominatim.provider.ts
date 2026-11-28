@@ -1,15 +1,16 @@
 // src/external/nominatim.provider.ts
 
+import { z } from 'zod';
 import { geocoderConfig } from './geocoder.config';
 import { GeocodingCache } from './geocoding-cache';
 import { RequestThrottle } from './request-throttle';
 import {
   ExternalServiceError,
   ExternalServiceInvalidResponseError,
+  ExternalServiceRateLimitedError,
   ExternalServiceRejectedError,
   ExternalServiceTimeoutError,
   ExternalServiceUnavailableError,
-  ExternalServiceRateLimitedError,
 } from './external-service-error';
 import type {
   GeocodingProvider,
@@ -17,20 +18,46 @@ import type {
   GeocodeResult,
 } from './geocoding-provider.interface';
 
-interface NominatimRawResponse {
-  lat: string;
-  lon: string;
-  display_name: string;
-}
-
-const NOMINATIM_ATTRIBUTION = '© OpenStreetMap contributors, ODbL';
 const NOMINATIM_NAME = 'nominatim';
+const NOMINATIM_ATTRIBUTION = '© OpenStreetMap contributors, ODbL';
+
+// Validate what the provider sends instead of casting it.
+const placesSchema = z.array(
+  z.object({
+    lat: z.coerce.number().min(-90).max(90),
+    lon: z.coerce.number().min(-180).max(180),
+    display_name: z.string().min(1),
+  }),
+);
+
+type NominatimPlace = z.infer<typeof placesSchema>[number];
+
+// Structured JSON lines. Never log raw provider payloads or response bodies.
+const log = (
+  level: 'info' | 'warn',
+  message: string,
+  meta: Record<string, unknown> = {},
+): void => {
+  const line = JSON.stringify({ level, message, provider: NOMINATIM_NAME, ...meta });
+  if (level === 'warn') console.warn(line);
+  else console.log(line);
+};
+
+const sleep = (ms: number): Promise<void> =>
+  new Promise((resolve) => {
+    setTimeout(resolve, ms);
+  });
+
+// Callers get copies, so mutating a result can never corrupt the cache.
+const copyResults = (results: GeocodeResult[]): GeocodeResult[] =>
+  results.map((result) => ({ ...result }));
 
 export class NominatimProvider implements GeocodingProvider {
   public readonly name = NOMINATIM_NAME;
 
   private readonly throttle: RequestThrottle;
   private readonly cache: GeocodingCache<GeocodeResult[]>;
+  private readonly inFlight = new Map<string, Promise<GeocodeResult[]>>();
 
   constructor() {
     this.throttle = new RequestThrottle(geocoderConfig.minIntervalMs);
@@ -42,82 +69,82 @@ export class NominatimProvider implements GeocodingProvider {
 
   async geocode(query: GeocodeQuery): Promise<GeocodeResult[]> {
     const cacheKey = this.buildCacheKey(query);
+
     const cached = this.cache.get(cacheKey);
-    
     if (cached) {
-      console.log(`[Nominatim] Returning CACHED result for: "${query.query}"`);
-      return cached;
+      log('info', 'geocode.cache_hit');
+      return copyResults(cached);
     }
 
-    console.log(`[Nominatim] Fetching from API for: "${query.query}"`);
-    const raw = await this.fetchWithRetry(query);
-    
-    // هاد اللوج هو الأهم عشان نعرف شو رجع من Nominatim
-    console.log(`[Nominatim] Raw response from API:`, JSON.stringify(raw, null, 2));
+    // Identical concurrent lookups share one provider request.
+    const pending = this.inFlight.get(cacheKey);
+    if (pending) return copyResults(await pending);
 
-    const results: GeocodeResult[] = [];
-    for (const item of raw) {
-      const lat = Number(item.lat);
-      const lng = Number(item.lon);
-      if (!Number.isFinite(lat) || !Number.isFinite(lng)) {
-        throw new ExternalServiceInvalidResponseError(
-          'Geocoding provider returned non-numeric coordinates',
-        );
-      }
-      results.push({
-        latitude: lat,
-        longitude: lng,
-        displayName: item.display_name,
-        provider: this.name,
-        attribution: NOMINATIM_ATTRIBUTION,
-      });
-    }
+    const request = this.lookup(query, cacheKey).finally(() => {
+      this.inFlight.delete(cacheKey);
+    });
+    this.inFlight.set(cacheKey, request);
+    return copyResults(await request);
+  }
 
+  private async lookup(query: GeocodeQuery, cacheKey: string): Promise<GeocodeResult[]> {
+    const places = await this.fetchWithRetry(query);
+
+    const results: GeocodeResult[] = places.map((place) => ({
+      latitude: place.lat,
+      longitude: place.lon,
+      displayName: place.display_name,
+      provider: this.name,
+      attribution: NOMINATIM_ATTRIBUTION,
+    }));
+
+    // Only successful lookups (including empty ones) are cached, never errors.
     this.cache.set(cacheKey, results);
     return results;
   }
 
   private buildCacheKey(query: GeocodeQuery): string {
     return [
-      query.query.trim().toLowerCase(),
+      query.query.trim().replace(/\s+/g, ' ').toLowerCase(),
       query.limit ?? 1,
-      (query.countryCodes ?? []).sort().join(','),
+      [...(query.countryCodes ?? [])].sort().join(','),
       query.language ?? '',
     ].join('|');
   }
 
-  private async fetchWithRetry(
-    query: GeocodeQuery,
-  ): Promise<NominatimRawResponse[]> {
-    let lastError: unknown;
-
-    for (let attempt = 0; attempt <= geocoderConfig.maxRetries; attempt += 1) {
+  private async fetchWithRetry(query: GeocodeQuery): Promise<NominatimPlace[]> {
+    // GET is idempotent, so repeating it after a timeout or 5xx is safe.
+    // Every attempt goes through the throttle, so retries respect the rate limit.
+    for (let attempt = 0; ; attempt += 1) {
       try {
         return await this.throttle.run(() => this.fetchOnce(query));
-      } catch (err) {
-        lastError = err;
-        if (!(err instanceof ExternalServiceError && err.retryable)) {
-          throw err;
+      } catch (error) {
+        // Rethrow the original error on the last attempt (a timeout stays a 504).
+        if (
+          !(error instanceof ExternalServiceError) ||
+          !error.retryable ||
+          attempt >= geocoderConfig.maxRetries
+        ) {
+          throw error;
         }
-        const backoff = geocoderConfig.minIntervalMs * 2 ** attempt;
-        console.warn(`[Nominatim] Attempt ${attempt + 1} failed. Retrying in ${backoff}ms...`);
-        await new Promise((resolve) => setTimeout(resolve, backoff));
+
+        const delayMs = geocoderConfig.minIntervalMs * 2 ** attempt;
+        log('warn', 'geocode.retry', {
+          attempt: attempt + 1,
+          delayMs,
+          code: error.code,
+        });
+        await sleep(delayMs);
       }
     }
-
-    throw new ExternalServiceUnavailableError(
-      `Geocoding provider failed after ${geocoderConfig.maxRetries + 1} attempts`,
-    );
   }
 
-  private async fetchOnce(
-    query: GeocodeQuery,
-  ): Promise<NominatimRawResponse[]> {
+  private async fetchOnce(query: GeocodeQuery): Promise<NominatimPlace[]> {
     const url = new URL('/search', geocoderConfig.baseUrl);
     url.searchParams.set('q', query.query);
     url.searchParams.set('format', 'json');
     url.searchParams.set('limit', String(query.limit ?? 1));
-    
+
     if (query.countryCodes?.length) {
       url.searchParams.set('countrycodes', query.countryCodes.join(','));
     }
@@ -125,13 +152,9 @@ export class NominatimProvider implements GeocodingProvider {
       url.searchParams.set('accept-language', query.language);
     }
 
-    console.log(`[Nominatim] Sending HTTP request to: ${url.toString()}`);
-
+    const startedAt = Date.now();
     const controller = new AbortController();
-    const timeout = setTimeout(
-      () => controller.abort(),
-      geocoderConfig.timeoutMs,
-    );
+    const timeout = setTimeout(() => controller.abort(), geocoderConfig.timeoutMs);
 
     try {
       const response = await fetch(url, {
@@ -142,44 +165,44 @@ export class NominatimProvider implements GeocodingProvider {
         signal: controller.signal,
       });
 
-      console.log(`[Nominatim] Response HTTP Status: ${response.status}`);
-
-      if (response.status === 429) {
-        throw new ExternalServiceRateLimitedError();
-      }
-
-      if (response.status === 404) {
-        return [];
-      }
-
-      if (response.status >= 500) {
-        const body = await response.text().catch(() => '');
-        throw new ExternalServiceUnavailableError(
-          `Geocoding provider returned ${response.status}: ${body.slice(0, 200)}`,
-        );
-      }
-
+      if (response.status === 429) throw new ExternalServiceRateLimitedError();
+      if (response.status >= 500) throw new ExternalServiceUnavailableError();
+      // Includes 404: /search answers 200 with [] when nothing matches, so a 404
+      // means a wrong base URL and must not be hidden as "no results".
       if (!response.ok) {
         throw new ExternalServiceRejectedError(
           `Geocoding provider rejected the request (status ${response.status})`,
         );
       }
 
-      return (await response.json()) as NominatimRawResponse[];
-    } catch (err) {
-      if (err instanceof ExternalServiceError) throw err;
+      const parsed = placesSchema.safeParse(await response.json());
+      if (!parsed.success) throw new ExternalServiceInvalidResponseError();
 
-      if (err instanceof Error && err.name === 'AbortError') {
-        console.error('[Nominatim] Request timed out');
-        throw new ExternalServiceTimeoutError();
-      }
-
-      console.error('[Nominatim] Network Error:', err);
-      throw new ExternalServiceUnavailableError(
-        'Network error while calling geocoding provider',
-      );
+      log('info', 'geocode.request', {
+        durationMs: Date.now() - startedAt,
+        resultCount: parsed.data.length,
+      });
+      return parsed.data;
+    } catch (error) {
+      const serviceError = this.toServiceError(error);
+      log('warn', 'geocode.failed', {
+        durationMs: Date.now() - startedAt,
+        code: serviceError.code,
+      });
+      throw serviceError;
     } finally {
       clearTimeout(timeout);
     }
+  }
+
+  private toServiceError(error: unknown): ExternalServiceError {
+    if (error instanceof ExternalServiceError) return error;
+    if (error instanceof Error && error.name === 'AbortError') {
+      return new ExternalServiceTimeoutError();
+    }
+    // response.json() throws SyntaxError on a malformed body.
+    if (error instanceof SyntaxError) return new ExternalServiceInvalidResponseError();
+    // Network-level failure (DNS, connection refused, reset).
+    return new ExternalServiceUnavailableError();
   }
 }
