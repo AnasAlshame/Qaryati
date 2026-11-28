@@ -1,4 +1,5 @@
-import { RequestValidationError } from '../errors/app-error';
+import { UniqueConstraintError } from 'sequelize';
+import { ConflictError, RequestValidationError } from '../errors/app-error';
 import { SourceRepository, sourceRepository } from '../repositories/source.repository';
 import { sourceInput } from '../validators/source.validator';
 
@@ -17,7 +18,16 @@ export class SourceService {
       );
     }
     const { title, url, reference } = result.data;
-    return this.repository.create({ title, url: url ?? null, reference: reference ?? null });
+    try {
+      return await this.repository.create({ title, url: url ?? null, reference: reference ?? null });
+    } catch (error) {
+      if (error instanceof UniqueConstraintError
+        && 'constraint' in error.parent
+        && error.parent.constraint === 'sources_citation_unique') {
+        throw new ConflictError('A source with this citation already exists', 'SOURCE_ALREADY_EXISTS');
+      }
+      throw error;
+    }
   }
 
   list() {

@@ -7,6 +7,8 @@ All paths start with `/api/v1`. IDs are UUIDs, consistent with Village Core.
 - `POST /api/v1/sources` creates a source and returns **201**. Submit a title and at least one non-null citation. A supplied URL must use HTTP or HTTPS. Leading and trailing whitespace is trimmed, and blank strings are invalid. Omitted citation fields are returned as null.
 - `GET /api/v1/sources` returns **200** with an array of sources ordered by title, then ID. No request body is required.
 
+Source text containing a NUL character is rejected. After trimming, the combination of title, URL and textual reference identifies an exact duplicate. The comparison is case-sensitive, and an omitted citation field is equivalent to null. Two editions with the same title and distinct references can coexist.
+
 Either of these is a valid POST body.
 
 ```json
@@ -99,6 +101,7 @@ GET returns an array of records with the additional `source` field.
 
 - **400** `VALIDATION_ERROR` for invalid input.
 - **404** `VILLAGE_NOT_FOUND`, `SOURCE_NOT_FOUND`, or `POPULATION_RECORD_NOT_FOUND` when the applicable resource is missing.
+- **409** `SOURCE_ALREADY_EXISTS` when a source with the same title, URL and textual reference already exists.
 - **409** `POPULATION_RECORD_ALREADY_EXISTS` when POST or PUT conflicts with the same village, year and source. Estimates from distinct sources can coexist for the same village and year.
 
 ```json
@@ -106,6 +109,15 @@ GET returns an array of records with the additional `source` field.
 ```
 
 Each population record requires one village and one source. PostgreSQL enforces uniqueness on `(village_id, year, source_id)`. Deleting a village cascades to its records. Deleting a source is restricted while any population record references it. Both foreign keys cascade on update.
+
+The source uniqueness migration preserves existing rows. If exact duplicates already exist, it stops so the team can choose the source to retain and reconcile linked population records. To identify existing duplicates before applying the migration, run:
+
+```sql
+SELECT array_agg(id ORDER BY id) AS source_ids
+FROM sources
+GROUP BY title, url, reference
+HAVING count(*) > 1;
+```
 
 ```mermaid
 erDiagram

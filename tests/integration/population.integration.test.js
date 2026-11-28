@@ -14,6 +14,27 @@ describe('Population PostgreSQL integration', () => {
   });
   afterAll(disconnectDatabase);
 
+  it('rejects concurrent copies of an identical citation, including long references', async () => {
+    const title = `Duplicate citation ${randomUUID()}`;
+    const reference = Array.from({ length: 128 }, () => randomUUID()).join(' ');
+    const addSource = (body) => request(app).post('/api/v1/sources').send(body);
+
+    try {
+      const attempts = await Promise.all([
+        addSource({ title, reference }),
+        addSource({ title: ` ${title} `, url: null, reference }),
+      ]);
+      expect(attempts.map(({ status }) => status).sort()).toEqual([201, 409]);
+      const conflict = attempts.find(({ status }) => status === 409);
+      expect(conflict.body.error.code).toBe('SOURCE_ALREADY_EXISTS');
+      expect(await Source.count({ where: { title } })).toBe(1);
+
+      await addSource({ title, reference: 'Different edition' }).expect(201);
+    } finally {
+      await Source.destroy({ where: { title } });
+    }
+  });
+
   it('persists history, enforces constraints, and implements the full HTTP lifecycle', async () => {
     const fixtureId = randomUUID();
     const titles = [`Census ${fixtureId}`, `Archive ${fixtureId}`];

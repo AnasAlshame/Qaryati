@@ -37,4 +37,21 @@ describe('Sources HTTP API', () => {
     expect(response.status).toBe(200);
     expect(response.body).toEqual({ success: true, data });
   });
+
+  it.each([
+    ['title', 'Census\u0000 title'],
+    ['reference', 'Archive\u0000 record'],
+    ['url', 'https://example.com/census\u0000page'],
+  ])('rejects a NUL character in %s before saving', async (field, value) => {
+    const create = jest.spyOn(sourceRepository, 'create').mockResolvedValue({});
+    const response = await request(app).post('/api/v1/sources')
+      .send({ title: 'Census', reference: 'Archive 1922', [field]: value })
+      .expect(400);
+
+    expect(response.body.error.details).toContainEqual({
+      path: `body.${field}`,
+      message: 'Must not contain a NUL character',
+    });
+    expect(create).not.toHaveBeenCalled();
+  });
 });
