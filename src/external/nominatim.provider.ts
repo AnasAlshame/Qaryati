@@ -1,5 +1,6 @@
 // src/external/nominatim.provider.ts
 
+import { randomUUID } from 'node:crypto';
 import { z } from 'zod';
 import { geocoderConfig } from './geocoder.config';
 import { GeocodingCache } from './geocoding-cache';
@@ -38,7 +39,13 @@ const log = (
   message: string,
   meta: Record<string, unknown> = {},
 ): void => {
-  const line = JSON.stringify({ level, message, provider: NOMINATIM_NAME, ...meta });
+  const line = JSON.stringify({
+    timestamp: new Date().toISOString(),
+    level,
+    message,
+    provider: NOMINATIM_NAME,
+    ...meta,
+  });
   if (level === 'warn') console.warn(line);
   else console.log(line);
 };
@@ -69,10 +76,12 @@ export class NominatimProvider implements GeocodingProvider {
 
   async geocode(query: GeocodeQuery): Promise<GeocodeResult[]> {
     const cacheKey = this.buildCacheKey(query);
+    // One id per geocode call, shared by every log line of that call.
+    const requestId = randomUUID();
 
     const cached = this.cache.get(cacheKey);
     if (cached) {
-      log('info', 'geocode.cache_hit');
+      log('info', 'geocode.cache_hit', { requestId });
       return copyResults(cached);
     }
 
@@ -80,15 +89,19 @@ export class NominatimProvider implements GeocodingProvider {
     const pending = this.inFlight.get(cacheKey);
     if (pending) return copyResults(await pending);
 
-    const request = this.lookup(query, cacheKey).finally(() => {
+    const request = this.lookup(query, cacheKey, requestId).finally(() => {
       this.inFlight.delete(cacheKey);
     });
     this.inFlight.set(cacheKey, request);
     return copyResults(await request);
   }
 
-  private async lookup(query: GeocodeQuery, cacheKey: string): Promise<GeocodeResult[]> {
-    const places = await this.fetchWithRetry(query);
+  private async lookup(
+    query: GeocodeQuery,
+    cacheKey: string,
+    requestId: string,
+  ): Promise<GeocodeResult[]> {
+    const places = await this.fetchWithRetry(query, requestId);
 
     const results: GeocodeResult[] = places.map((place) => ({
       latitude: place.lat,
@@ -112,12 +125,15 @@ export class NominatimProvider implements GeocodingProvider {
     ].join('|');
   }
 
-  private async fetchWithRetry(query: GeocodeQuery): Promise<NominatimPlace[]> {
+  private async fetchWithRetry(
+    query: GeocodeQuery,
+    requestId: string,
+  ): Promise<NominatimPlace[]> {
     // GET is idempotent, so repeating it after a timeout or 5xx is safe.
     // Every attempt goes through the throttle, so retries respect the rate limit.
     for (let attempt = 0; ; attempt += 1) {
       try {
-        return await this.throttle.run(() => this.fetchOnce(query));
+        return await this.throttle.run(() => this.fetchOnce(query, requestId));
       } catch (error) {
         // Rethrow the original error on the last attempt (a timeout stays a 504).
         if (
@@ -130,6 +146,7 @@ export class NominatimProvider implements GeocodingProvider {
 
         const delayMs = geocoderConfig.minIntervalMs * 2 ** attempt;
         log('warn', 'geocode.retry', {
+          requestId,
           attempt: attempt + 1,
           delayMs,
           code: error.code,
@@ -139,7 +156,10 @@ export class NominatimProvider implements GeocodingProvider {
     }
   }
 
-  private async fetchOnce(query: GeocodeQuery): Promise<NominatimPlace[]> {
+  private async fetchOnce(
+    query: GeocodeQuery,
+    requestId: string,
+  ): Promise<NominatimPlace[]> {
     const url = new URL('/search', geocoderConfig.baseUrl);
     url.searchParams.set('q', query.query);
     url.searchParams.set('format', 'json');
@@ -153,6 +173,7 @@ export class NominatimProvider implements GeocodingProvider {
     }
 
     const startedAt = Date.now();
+    let httpStatus: number | undefined;
     const controller = new AbortController();
     const timeout = setTimeout(() => controller.abort(), geocoderConfig.timeoutMs);
 
@@ -164,6 +185,7 @@ export class NominatimProvider implements GeocodingProvider {
         },
         signal: controller.signal,
       });
+      httpStatus = response.status;
 
       if (response.status === 429) throw new ExternalServiceRateLimitedError();
       if (response.status >= 500) throw new ExternalServiceUnavailableError();
@@ -179,6 +201,8 @@ export class NominatimProvider implements GeocodingProvider {
       if (!parsed.success) throw new ExternalServiceInvalidResponseError();
 
       log('info', 'geocode.request', {
+        requestId,
+        httpStatus,
         durationMs: Date.now() - startedAt,
         resultCount: parsed.data.length,
       });
@@ -186,6 +210,8 @@ export class NominatimProvider implements GeocodingProvider {
     } catch (error) {
       const serviceError = this.toServiceError(error);
       log('warn', 'geocode.failed', {
+        requestId,
+        ...(httpStatus !== undefined ? { httpStatus } : {}),
         durationMs: Date.now() - startedAt,
         code: serviceError.code,
       });
