@@ -114,3 +114,4 @@ Do not commit passwords, local environment files, or generated build artifacts.
 ## Course Deliverables
 
 Besides the implementation, the team must provide API documentation, an architecture diagram, a database ERD, at least **three ADRs**, security and configuration decisions, and k6 (or approved equivalent) performance measurements with before/after analysis. Document actual engineering decisions and results rather than placeholder claims.
+See [docs/geography-external-api.md](docs/geography-external-api.md) for Geography, Nearby Places and the External API.
