@@ -75,7 +75,10 @@ Behaviour:
   receive copies, and identical concurrent lookups share one provider request.
 - **Validation:** the provider response is validated with Zod (shape and coordinate ranges).
 - **Logging:** one JSON line per event (`geocode.request`, `geocode.retry`, `geocode.failed`,
-  `geocode.cache_hit`) with duration and error code, never the payload.
+  `geocode.cache_hit`). Fields: `timestamp` (ISO 8601), `level`, `message`, `provider`,
+  `requestId` (one UUID per geocode call, shared by all its retries), `httpStatus` (when the
+  provider answered), `durationMs` and `code` (on failure). Raw provider payloads and response
+  bodies are never logged.
 
 | Situation | HTTP status | Code |
 | --- | --- | --- |
@@ -97,6 +100,21 @@ Configuration (environment variables, all optional):
 | `GEOCODER_CACHE_TTL_SECONDS` | 86400 | 0 disables the cache. |
 | `GEOCODER_CACHE_MAX_ENTRIES` | 500 | |
 
+### Example: unreachable provider
+
+Test with `GEOCODER_BASE_URL=http://10.255.255.1` and `GEOCODER_TIMEOUT_MS=1000`. The call
+makes three attempts (one request plus two retries) with backoff, shares one `requestId`,
+and ends with `EXTERNAL_SERVICE_TIMEOUT` (HTTP 504) after about 6 seconds. The server keeps
+running.
+
+```json
+{"timestamp":"2026-11-29T03:18:40.492Z","level":"warn","message":"geocode.failed","provider":"nominatim","requestId":"f29fbbfb-d232-4c02-b644-4f989ed86019","durationMs":1006,"code":"EXTERNAL_SERVICE_TIMEOUT"}
+{"timestamp":"2026-11-29T03:18:40.493Z","level":"warn","message":"geocode.retry","provider":"nominatim","requestId":"f29fbbfb-d232-4c02-b644-4f989ed86019","attempt":1,"delayMs":1000,"code":"EXTERNAL_SERVICE_TIMEOUT"}
+{"timestamp":"2026-11-29T03:18:42.497Z","level":"warn","message":"geocode.failed","provider":"nominatim","requestId":"f29fbbfb-d232-4c02-b644-4f989ed86019","durationMs":1002,"code":"EXTERNAL_SERVICE_TIMEOUT"}
+{"timestamp":"2026-11-29T03:18:42.497Z","level":"warn","message":"geocode.retry","provider":"nominatim","requestId":"f29fbbfb-d232-4c02-b644-4f989ed86019","attempt":2,"delayMs":2000,"code":"EXTERNAL_SERVICE_TIMEOUT"}
+{"timestamp":"2026-11-29T03:18:45.500Z","level":"warn","message":"geocode.failed","provider":"nominatim","requestId":"f29fbbfb-d232-4c02-b644-4f989ed86019","durationMs":1001,"code":"EXTERNAL_SERVICE_TIMEOUT"}
+```
+
 ## Data quality and provenance
 
 Provider results are **suggestions, not facts**. For the village Salem (Nablus governorate),
@@ -116,3 +134,12 @@ See the ADRs for the reasoning.
 Run `docker compose exec api npm test`. Geography and nearby-place tests mock the repositories
 or services; the provider tests mock `fetch` and use fake timers. No test calls the real
 geocoding service.
+
+## Known limitations
+
+- The `POST` path is `/api/v1/nearby-places/:villageId` (the village is in the path), which
+  differs from the task table's `POST /api/v1/nearby-places`.
+- Authentication, roles and audit logging are not applied to these endpoints in this branch.
+  They belong to the security work and must be added once it is merged.
+- The cache and the throttle are per process (in memory). Running several instances would
+  multiply the request rate to the provider.
