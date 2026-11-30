@@ -1,4 +1,4 @@
-﻿import type { Sequelize } from 'sequelize';
+import type { Sequelize } from 'sequelize';
 import { Governorate } from './governorate.model';
 import { Village } from './village.model';
 import { VillageName } from './village-name.model';
@@ -11,6 +11,11 @@ import { Role } from './role.model';
 import { User } from './user.model';
 import { Source } from './source.model';
 import { PopulationRecord } from './population-record.model';
+import { HistoricalOverview } from './historical-overview.model';
+import { HistoricalEvent } from './historical-event.model';
+import { HeritageItem } from './heritage-item.model';
+import { Landmark } from './landmark.model';
+import { AuditLog } from './audit-log.model';
 
 export const initializeModels = (sequelize: Sequelize) => {
   if (!Governorate.sequelize) {
@@ -26,6 +31,12 @@ export const initializeModels = (sequelize: Sequelize) => {
     User.initModel(sequelize);
     Source.initModel(sequelize);
     PopulationRecord.initModel(sequelize);
+    HistoricalOverview.initModel(sequelize);
+    HistoricalEvent.initModel(sequelize);
+    HeritageItem.initModel(sequelize);
+    Landmark.initModel(sequelize);
+    // Shared audit trail; intentionally not associated so records outlive their subject.
+    AuditLog.initModel(sequelize);
 
     Governorate.hasMany(Village, {
       as: 'villages',
@@ -160,6 +171,21 @@ export const initializeModels = (sequelize: Sequelize) => {
     PopulationRecord.belongsTo(Village, { ...villageRelationship, as: 'village' });
     Source.hasMany(PopulationRecord, { ...sourceRelationship, as: 'populationRecords' });
     PopulationRecord.belongsTo(Source, { ...sourceRelationship, as: 'source' });
+
+    // History, heritage and landmarks (Person 4): each row is owned by its village.
+    const villageOwnedAssociation = {
+      foreignKey: 'villageId',
+      onUpdate: 'CASCADE',
+      onDelete: 'CASCADE',
+    } as const;
+    Village.hasMany(HistoricalOverview, { as: 'historicalOverviews', ...villageOwnedAssociation });
+    HistoricalOverview.belongsTo(Village, { as: 'village', ...villageOwnedAssociation });
+    Village.hasMany(HistoricalEvent, { as: 'historicalEvents', ...villageOwnedAssociation });
+    HistoricalEvent.belongsTo(Village, { as: 'village', ...villageOwnedAssociation });
+    Village.hasMany(HeritageItem, { as: 'heritageItems', ...villageOwnedAssociation });
+    HeritageItem.belongsTo(Village, { as: 'village', ...villageOwnedAssociation });
+    Village.hasMany(Landmark, { as: 'landmarks', ...villageOwnedAssociation });
+    Landmark.belongsTo(Village, { as: 'village', ...villageOwnedAssociation });
   }
 
   return {
@@ -175,6 +201,11 @@ export const initializeModels = (sequelize: Sequelize) => {
     User,
     Source,
     PopulationRecord,
+    HistoricalOverview,
+    HistoricalEvent,
+    HeritageItem,
+    Landmark,
+    AuditLog,
   };
 };
 
@@ -191,6 +222,11 @@ export {
   User,
   Source,
   PopulationRecord,
+  HistoricalOverview,
+  HistoricalEvent,
+  HeritageItem,
+  Landmark,
+  AuditLog,
 };
 
 export { VILLAGE_NAME_TYPES } from './village-name.model';

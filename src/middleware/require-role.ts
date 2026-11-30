@@ -18,7 +18,7 @@ export const requireRole = (
       );
     }
 
-    if (!allowedRoles.includes(user.role)) {
+    if (!allowedRoles.includes(user.role as RoleCode)) {
       return next(
         new AppError(
           'Insufficient permissions',

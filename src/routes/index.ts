@@ -1,5 +1,8 @@
 ﻿import { Router } from 'express';
 import { healthRouter } from './health.routes';
+import { heritageRouter } from './heritage.routes';
+import { historyRouter } from './history.routes';
+import { landmarkRouter } from './landmark.routes';
 import { villageRouter } from './village.routes';
 import { geographyRouter } from './geography.routes';
 import { nearbyPlaceRouter } from './nearby-place.routes';
@@ -39,3 +42,9 @@ apiRouter.use('/nearby-places', nearbyPlaceRouter);
 apiRouter.use('/sources', sourceRouter);
 
 apiRouter.use('/population', populationRouter);
+
+apiRouter.use('/history', historyRouter);
+
+apiRouter.use('/heritage', heritageRouter);
+
+apiRouter.use('/landmarks', landmarkRouter);

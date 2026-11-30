@@ -1,4 +1,3 @@
-
 import type { RoleCode } from '../models/role.model';
 import type { ValidatedRequestData } from './request.interface';
 
@@ -9,11 +8,11 @@ declare global {
       id?: string;
       authenticatedUser?: {
         id: string;
-        email: string;
-        role: RoleCode;
-        isActive: boolean;
-        createdAt: Date;
-        updatedAt: Date;
+        email?: string;
+        role: RoleCode | string;
+        isActive?: boolean;
+        createdAt?: Date;
+        updatedAt?: Date;
       };
     }
   }
