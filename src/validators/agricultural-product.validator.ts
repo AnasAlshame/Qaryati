@@ -1,29 +1,10 @@
 
 import { z } from 'zod';
-import {
-  emptyQuery,
-  uuid,
-} from './common.validator';
+import { emptyQuery, uuid, arabicName as sharedArabicName, englishName as sharedEnglishName } from './common.validator';
 
-const arabicName = z
-  .string()
-  .trim()
-  .min(1, 'Arabic name is required')
-  .max(150, 'Arabic name must not exceed 150 characters')
-  .regex(
-    /[\u0600-\u06FF]/,
-    'Arabic name must contain Arabic characters',
-  );
+const arabicName = sharedArabicName(150);
 
-const englishName = z
-  .string()
-  .trim()
-  .min(1, 'English name cannot be empty')
-  .max(150, 'English name must not exceed 150 characters')
-  .regex(
-    /[A-Za-z]/,
-    'English name must contain Latin characters',
-  );
+const englishName = sharedEnglishName(150);
 
 const description = z
   .string()

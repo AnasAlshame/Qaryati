@@ -1,18 +1,8 @@
 import { z } from 'zod';
-import { emptyParams, emptyQuery, uuid } from './common.validator';
+import { emptyParams, emptyQuery, uuid, arabicName as sharedArabicName, englishName as sharedEnglishName } from './common.validator';
 
-const arabicName = z
-  .string()
-  .trim()
-  .min(1, 'Arabic name is required')
-  .max(255)
-  .regex(/[\u0600-\u06FF]/, 'Arabic name must contain Arabic characters');
-const englishName = z
-  .string()
-  .trim()
-  .min(1, 'English name cannot be empty')
-  .max(255)
-  .regex(/[A-Za-z]/, 'English name must contain Latin characters');
+const arabicName = sharedArabicName(255);
+const englishName = sharedEnglishName(255);
 const manageableNameType = z.enum([
   'ALTERNATIVE',
   'HISTORICAL',

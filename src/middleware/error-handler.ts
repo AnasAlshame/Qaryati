@@ -9,13 +9,15 @@ interface DatabaseError extends Error {
 export const errorHandler: ErrorRequestHandler = (error: DatabaseError, req, res, _next) => {
   const isAppError = error instanceof AppError;
   const isUniqueConstraint = error.name === 'SequelizeUniqueConstraintError';
+  const isForeignKeyViolation = error.name === 'SequelizeForeignKeyConstraintError';
   const isSerializationFailure = error.parent?.code === '40001';
   const statusCode = isAppError
     ? error.statusCode
-    : isUniqueConstraint || isSerializationFailure
+    : isUniqueConstraint || isSerializationFailure || isForeignKeyViolation
       ? 409
       : 500;
-  const isOperational = isAppError || isUniqueConstraint || isSerializationFailure;
+  const isOperational =
+    isAppError || isUniqueConstraint || isSerializationFailure || isForeignKeyViolation;
 
   if (!isOperational) {
     // Sanitize any potentially sensitive text from error.message / stack before logging
@@ -36,12 +38,16 @@ export const errorHandler: ErrorRequestHandler = (error: DatabaseError, req, res
         ? error.code
         : isUniqueConstraint
           ? 'DUPLICATE_RESOURCE'
-          : isSerializationFailure
+          : isForeignKeyViolation
+            ? 'REFERENCE_CONFLICT'
+            : isSerializationFailure
             ? 'TRANSACTION_CONFLICT'
             : 'INTERNAL_SERVER_ERROR',
       message: isUniqueConstraint
         ? 'A resource with the same unique values already exists'
-        : isSerializationFailure
+        : isForeignKeyViolation
+          ? 'The request references a resource that does not exist or is still in use'
+          : isSerializationFailure
           ? 'The request conflicted with another transaction; please retry'
           : isOperational
             ? error.message

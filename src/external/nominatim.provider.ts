@@ -2,6 +2,7 @@
 
 import { randomUUID } from 'node:crypto';
 import { z } from 'zod';
+import { logger } from '../utils/logger';
 import { geocoderConfig } from './geocoder.config';
 import { GeocodingCache } from './geocoding-cache';
 import { RequestThrottle } from './request-throttle';
@@ -33,21 +34,14 @@ const placesSchema = z.array(
 
 type NominatimPlace = z.infer<typeof placesSchema>[number];
 
-// Structured JSON lines. Never log raw provider payloads or response bodies.
+// Goes through the shared structured logger (same format, redaction and LOG_LEVEL as
+// the rest of the API). Never log raw provider payloads or response bodies.
 const log = (
   level: 'info' | 'warn',
   message: string,
   meta: Record<string, unknown> = {},
 ): void => {
-  const line = JSON.stringify({
-    timestamp: new Date().toISOString(),
-    level,
-    message,
-    provider: NOMINATIM_NAME,
-    ...meta,
-  });
-  if (level === 'warn') console.warn(line);
-  else console.log(line);
+  logger[level](message, { provider: NOMINATIM_NAME, ...meta });
 };
 
 const sleep = (ms: number): Promise<void> =>

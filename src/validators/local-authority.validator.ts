@@ -1,19 +1,9 @@
 import { z } from 'zod';
 import { LOCAL_AUTHORITY_TYPES } from '../models/local-authority.model';
-import { emptyParams, emptyQuery, uuid } from './common.validator';
+import { emptyParams, emptyQuery, uuid, arabicName as sharedArabicName, englishName as sharedEnglishName } from './common.validator';
 
-const arabicName = z
-  .string()
-  .trim()
-  .min(1, 'Arabic name is required')
-  .max(255)
-  .regex(/[؀-ۿ]/, 'Arabic name must contain Arabic characters');
-const englishName = z
-  .string()
-  .trim()
-  .min(1, 'English name cannot be empty')
-  .max(255)
-  .regex(/[A-Za-z]/, 'English name must contain Latin characters');
+const arabicName = sharedArabicName(255);
+const englishName = sharedEnglishName(255);
 const authorityType = z.enum(LOCAL_AUTHORITY_TYPES);
 const readBody = z.object({}).passthrough().optional();
 
