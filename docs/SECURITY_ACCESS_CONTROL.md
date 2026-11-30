@@ -6,17 +6,17 @@ This document is the single reference for who may call what. The matrix below is
 - `tests/integration/access-control.integration.test.js` exercises every protected route with real users and real JWTs against PostgreSQL.
 - `tests/openapi-contract.test.js` checks that `docs/openapi.yaml` documents the same security.
 
-The matrix data lives in `tests/helpers/permission-matrix.js`. Change it together with the routes and this table.
+The matrix data lives in `src/docs/permission-matrix.ts` (tests and the OpenAPI generator import it). Change it together with the routes and this table.
 
 ## Roles
 
 | Role | Granted by | Purpose |
 |---|---|---|
 | `VIEWER` | Self-registration (`POST /auth/register`), always | Read access, the same as anonymous, plus `GET /auth/me` |
-| `EDITOR` | An administrator updating `users.role_id` in the database | Curates village knowledge: create, update and delete records in every module |
-| `ADMIN` | Same as EDITOR | Everything EDITOR can do, plus destructive whole-village deletion |
+| `EDITOR` | An ADMIN through `PATCH /api/v1/users/:id` | Curates village knowledge: create, update and delete records in every module |
+| `ADMIN` | The first one through `npm run admin:bootstrap` (credentials from environment variables, never HTTP); later ones promoted by an ADMIN | Everything EDITOR can do, plus whole-village deletion, user management and audit-trail access |
 
-Registration ignores any client attempt to choose a role. The request body is `.strict()`, so `role`, `roleId` or `isActive` fields get `400 VALIDATION_ERROR` and no account is created. **Known gap:** there is no API endpoint or seed for creating the first EDITOR or ADMIN yet (baseline defect D-03).
+Registration ignores any client attempt to choose a role. The request body is `.strict()`, so `role`, `roleId` or `isActive` fields get `400 VALIDATION_ERROR` and no account is created. Administrators cannot change their own role or status (`409 CANNOT_MODIFY_OWN_ACCOUNT`), so at least one active ADMIN always remains. Every role or status change is audited.
 
 ## Permission matrix
 
@@ -24,9 +24,13 @@ Registration ignores any client attempt to choose a role. The request body is `.
 
 | Module | Endpoint | Access |
 |---|---|---|
-| System | `GET /`, `GET /health` | PUBLIC |
+| System | `GET /`, `GET /health`, `GET /openapi.json` | PUBLIC |
 | Auth | `POST /auth/register`, `POST /auth/login` | PUBLIC (rate limited) |
 | Auth | `GET /auth/me` | AUTHENTICATED |
+| Users | `GET /users`, `PATCH /users/:id` (role, isActive) | **ADMIN** |
+| Audit | `GET /audit-logs` (read-only) | **ADMIN** |
+| Administrative | `GET /governorates`, `GET /local-authorities`, `GET /local-authorities/:id` | PUBLIC |
+| Administrative | `POST /local-authorities`, `PATCH`/`DELETE /local-authorities/:id` | EDITOR (audited) |
 | Village Core | `GET /villages`, `GET /villages/:id`, `GET /villages/:id/names` | PUBLIC |
 | Village Core | `POST /villages`, `PATCH /villages/:id` | EDITOR |
 | Village Core | `DELETE /villages/:id` (cascades to every module) | **ADMIN** |
@@ -107,7 +111,5 @@ The role check returns `403 { "code": "FORBIDDEN", "message": "Insufficient perm
 
 ## Known limitations
 
-- **No way to provision EDITOR or ADMIN accounts (D-03).** It still requires a database update. The planned fix is an env-driven bootstrap-admin seeder and an ADMIN-only role endpoint.
 - **In-memory rate-limit store.** Limits are per process and reset on restart. Use a shared store if the API is scaled horizontally.
 - **No token revocation list.** Tokens live at most 15 minutes, and deactivation or demotion takes effect immediately through the per-request database lookup.
-- **Partial audit coverage.** Only history, heritage and landmark writes are audited so far (D-05).

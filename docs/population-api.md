@@ -2,10 +2,12 @@
 
 All paths start with `/api/v1`. IDs are UUIDs, consistent with Village Core.
 
+Reads are public. `POST`, `PUT` and `DELETE` require a bearer token for an EDITOR or ADMIN (401 or 403 otherwise), and every write is recorded in the audit trail in the same transaction. The full machine-readable contract is in [openapi.yaml](openapi.yaml).
+
 ## Sources
 
 - `POST /api/v1/sources` creates a source and returns **201**. Submit a title and at least one non-null citation. A supplied URL must use HTTP or HTTPS. Leading and trailing whitespace is trimmed, and blank strings are invalid. Omitted citation fields are returned as null.
-- `GET /api/v1/sources` returns **200** with an array of sources ordered by title, then ID. No request body is required.
+- `GET /api/v1/sources` returns **200** with a page of sources ordered by title, then ID, plus `pagination` metadata. Query parameters: `page` (default 1), `limit` (default 20, max 100) and `search` (case-insensitive match on title or reference).
 
 Source text containing a NUL character is rejected. After trimming, the combination of title, URL and textual reference identifies an exact duplicate. The comparison is case-sensitive, and an omitted citation field is equivalent to null. Two editions with the same title and distinct references can coexist.
 
@@ -19,7 +21,7 @@ Either of these is a valid POST body.
 {"title":"Village Statistics 1945","reference":"Government of Palestine, Village Statistics, 1945","url":null}
 ```
 
-Example POST response. GET uses the same wrapper with an array of these source objects.
+Example POST response. GET uses the same wrapper with an array of these source objects and a `pagination` object.
 
 ```json
 {

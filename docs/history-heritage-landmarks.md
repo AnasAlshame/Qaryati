@@ -137,6 +137,8 @@ added later with Person 5's `requireRole('ADMIN')`.
 
 ### How teammates record their own changes
 
+> Since integration, every module records its writes this way (villages, names, local authorities, geography, nearby places, sources, population, agriculture, economy, facilities, users). The table is append-only at the database level, and ADMINs can read it through `GET /api/v1/audit-logs`. See [ARCHITECTURE.md §6](ARCHITECTURE.md#6-audit-trail).
+
 Call `auditService.record` inside the same transaction as your write, and build the actor
 with `getAuthenticatedActor(req)` in the controller:
 

@@ -77,7 +77,7 @@ describe('OpenAPI 3.1 Specification Standards-Compliant Parser & Contract Verifi
     }
   });
 
-  it('documents exactly all 10 implemented Village Core and Health HTTP operations with operationId', () => {
+  it('documents all 10 Village Core and Health operations with their stable operationIds', () => {
     const expectedOperations = [
       { path: '/api/v1/health', method: 'get', opId: 'getHealth' },
       { path: '/api/v1/villages', method: 'post', opId: 'createVillage' },
@@ -91,21 +91,12 @@ describe('OpenAPI 3.1 Specification Standards-Compliant Parser & Contract Verifi
       { path: '/api/v1/villages/{id}/names/{nameId}', method: 'delete', opId: 'deleteVillageName' },
     ];
 
-    let totalOps = 0;
-    for (const [pathKey, pathItem] of Object.entries(parsedDoc.paths)) {
-      for (const method of ['get', 'post', 'patch', 'delete', 'put']) {
-        if (pathItem[method]) {
-          totalOps += 1;
-          const found = expectedOperations.find(
-            (op) => op.path === pathKey && op.method === method,
-          );
-          expect(found).toBeDefined();
-          expect(pathItem[method].operationId).toBe(found.opId);
-        }
-      }
+    // The unified specification documents every module; Person 1's operations must all
+    // be present with unchanged operationIds (full coverage is checked in
+    // tests/openapi-generated.test.js).
+    for (const { path: pathKey, method, opId } of expectedOperations) {
+      expect(parsedDoc.paths[pathKey][method].operationId).toBe(opId);
     }
-
-    expect(totalOps).toBe(10);
   });
 
   it('strictly matches Zod validator constraints (1-255 name lengths, 5000 max nameOrigin)', () => {
@@ -167,15 +158,21 @@ describe('OpenAPI 3.1 Specification Standards-Compliant Parser & Contract Verifi
     for (const [pathKey, pathItem] of Object.entries(parsedDoc.paths)) {
       for (const method of ['get', 'post', 'put', 'patch', 'delete']) {
         if (!pathItem[method]) continue;
-        const route = pathKey.replace(/^\/api\/v1/, '').replace(/\{(\w+)\}/g, ':$1');
-        const policy = PERMISSION_MATRIX[`${method.toUpperCase()} ${route}`];
+        const route = pathKey.replace(/^\/api\/v1/, '').replace(/\{(\w+)\}/g, ':$1') || '/';
+        // Compare templates with parameter names ignored (e.g. /population/:id vs :villageId).
+        const shape = (key) => key.replace(/:[^/]+/g, ':param');
+        const policy = Object.entries(PERMISSION_MATRIX).find(
+          ([key]) => shape(key) === shape(`${method.toUpperCase()} ${route}`),
+        )?.[1];
         expect(policy).toBeDefined();
         if (policy === 'PUBLIC') {
           expect(pathItem[method].security).toBeUndefined();
         } else {
           expect(pathItem[method].security).toEqual([{ bearerAuth: [] }]);
           expect(pathItem[method].responses['401'].$ref).toBe('#/components/responses/UnauthorizedError');
-          expect(pathItem[method].responses['403'].$ref).toBe('#/components/responses/ForbiddenError');
+          if (policy === 'EDITOR' || policy === 'ADMIN') {
+            expect(pathItem[method].responses['403'].$ref).toBe('#/components/responses/ForbiddenError');
+          }
         }
       }
     }

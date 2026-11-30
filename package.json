@@ -25,7 +25,9 @@
     "db:seed:undo": "sequelize-cli db:seed:undo:all",
     "db:test:create": "cross-env NODE_ENV=test node scripts/verify-test-database.js && cross-env NODE_ENV=test sequelize-cli db:create --env test",
     "admin:bootstrap": "node dist/cli/bootstrap-admin.js",
-    "admin:bootstrap:dev": "tsx src/cli/bootstrap-admin.ts"
+    "admin:bootstrap:dev": "tsx src/cli/bootstrap-admin.ts",
+    "docs:openapi": "tsx scripts/generate-openapi.ts",
+    "docs:openapi:validate": "node scripts/validate-openapi.js"
   },
   "dependencies": {
     "dotenv": "^16.4.7",

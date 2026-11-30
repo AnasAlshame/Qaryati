@@ -52,7 +52,7 @@ $person5JsFiles = @(
 )
 
 $person5Docs = @(
-    'docs/person5.openapi.yaml'
+    'docs/openapi.yaml'
 )
 
 Push-Location $repo

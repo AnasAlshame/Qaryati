@@ -1,122 +1,184 @@
-# Qaryati Backend
+# Qaryati — Palestinian Villages Knowledge Platform (Backend)
 
-Backend REST API for organizing structured information about Palestinian villages.
+API-centric backend that organizes structured, sourced information about Palestinian villages: identity and multilingual names, administrative affiliation, geography and nearby places, historical population, history, heritage, landmarks, agriculture, economy and facilities.
 
-## Technology
+Advanced Software Engineering — Fall 2026 (Dr. Amjad AbuHassan).
 
-- **Runtime:** Node.js 22, TypeScript (strict), Express 5
-- **Database:** PostgreSQL 16, Sequelize 6
-- **Development:** Docker Compose, VS Code
-- **Validation and testing:** Zod, Jest, Supertest
+| | |
+|---|---|
+| Runtime | Node.js 22, TypeScript (strict), Express 5 |
+| Data | PostgreSQL 16, Sequelize 6, 24 reversible migrations |
+| Validation / docs | Zod 4 → generated OpenAPI 3.1 |
+| Security | JWT (HS256, 15 min) + database-backed RBAC, scrypt passwords, rate limiting, CORS allowlist, helmet |
+| Quality | Jest + Supertest (unit, HTTP, contract) and real-PostgreSQL integration tests, k6 performance tests |
+| Delivery | Docker multi-stage image, Docker Compose |
 
-No hosted database or frontend is required for local development.
+## Documentation
 
-## Quick Start
+| Topic | Document |
+|---|---|
+| Architecture, layers, module boundaries, ERD, transactions, audit, external API, deployment | [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) |
+| API reference (OpenAPI 3.1, every endpoint) | [docs/openapi.yaml](docs/openapi.yaml), or live at `GET /api/v1/openapi.json` |
+| Authentication, roles, permission matrix, token/password policy, CORS | [docs/SECURITY_ACCESS_CONTROL.md](docs/SECURITY_ACCESS_CONTROL.md) |
+| Performance tests and measured results | [docs/PERFORMANCE.md](docs/PERFORMANCE.md) |
+| Architecture Decision Records | [docs/ADR.md](docs/ADR.md) and [docs/adr/](docs/adr/) |
+| Module guides | [Village Core](docs/VILLAGE_CORE_DOCUMENTATION.md) · [Geography & External API](docs/geography-external-api.md) · [Population & Sources](docs/population-api.md) · [History, Heritage, Landmarks & Audit](docs/history-heritage-landmarks.md) |
+| Final release verification | [docs/FINAL_RELEASE_VERIFICATION.md](docs/FINAL_RELEASE_VERIFICATION.md) |
 
-**Requirements:** Git, Docker Desktop (running), and VS Code.
+## Quick start (Docker)
 
-1. Clone the repository and open it in VS Code.
-2. Copy `.env.example` to `.env` (Windows PowerShell: `Copy-Item .env.example .env`).
-3. Set a non-empty local `DB_PASSWORD` in `.env`.
-4. Run:
+**Requirements:** Git, Docker Desktop.
 
-```bash
+```powershell
+git clone https://github.com/AnasAlshame/Qaryati.git
+cd Qaryati
+Copy-Item .env.example .env
+```
+
+Edit `.env` and set at least these:
+
+- `DB_PASSWORD`: a local password.
+- `JWT_SECRET`: a random value of 32+ bytes. Generate one with:
+
+```powershell
+node -e "console.log(require('crypto').randomBytes(48).toString('hex'))"
+```
+
+Then start the stack:
+
+```powershell
 docker compose up --build
 ```
 
-Docker Compose starts the API and PostgreSQL, applies migrations and seed data, then enables live code reload.
+Compose starts PostgreSQL and the API, applies migrations and seeders (16 governorates, sample villages, roles), and reloads code on change.
 
-- API: `http://localhost:3000/api/v1`
-- Health check: `http://localhost:3000/api/v1/health`
-- PostgreSQL for the VS Code PostgreSQL extension: `127.0.0.1:5432` (or `localhost:5432` if supported) (use `DB_NAME`, `DB_USER`, and `DB_PASSWORD` from your own `.env`).
+- API: `http://localhost:3000/api/v1`. Health: `/api/v1/health`. OpenAPI: `/api/v1/openapi.json`.
+- Stop with `docker compose down`. Do **not** add `--volumes` unless you want to erase your local database.
 
-Stop with `docker compose down`. **Do not use `--volumes`** unless you intentionally want to erase your local database.
+### Create the first administrator
 
-## Layered Architecture
+Self-registration always creates a VIEWER. Create the first ADMIN once per environment. Credentials come only from the environment:
+
+```powershell
+docker compose exec -e BOOTSTRAP_ADMIN_EMAIL=admin@example.org -e BOOTSTRAP_ADMIN_PASSWORD="<12+ chars>" api npm run admin:bootstrap:dev
+```
+
+The ADMIN then promotes editors with `PATCH /api/v1/users/:id {"role": "EDITOR"}`.
+
+### Typical flow
+
+```http
+POST /api/v1/auth/login          {"email": "...", "password": "..."}   → data.accessToken
+GET  /api/v1/governorates                                              (public)
+POST /api/v1/villages            Authorization: Bearer <token>         (EDITOR or ADMIN)
+GET  /api/v1/villages?search=دير&sort=name                             (public)
+```
+
+## Configuration
+
+Startup validates every variable and stops with a clear message if one is invalid.
+
+| Variable | Purpose | Default |
+|---|---|---|
+| `NODE_ENV` | `development`, `test` or `production` | `development` |
+| `PORT` | HTTP port | `3000` |
+| `DB_HOST`, `DB_PORT`, `DB_NAME`, `DB_USER`, `DB_PASSWORD` | PostgreSQL connection (Compose sets `DB_HOST=db`) | `DB_PORT=5432` |
+| `DB_TEST_NAME` | Isolated integration-test database (must differ from `DB_NAME`) | — |
+| `DB_SSL`, `DB_POOL_MAX`, `DB_LOGGING` | TLS (verified certificates), pool size (≤ 50), SQL logging | `false`, `10`, `false` |
+| `JWT_SECRET` | HS256 signing secret, ≥ 32 bytes; required | — |
+| `CORS_ALLOWED_ORIGINS` | Comma-separated exact browser origins; empty allows no cross-origin access | empty |
+| `LOG_LEVEL` | `debug`, `info`, `warn` or `error` | `info` |
+| `GEOCODER_*` | Nominatim base URL, User-Agent, timeout, retries, interval, cache (see `.env.example`) | Values follow the provider usage policy |
+| `BOOTSTRAP_ADMIN_EMAIL`, `BOOTSTRAP_ADMIN_PASSWORD` | One-time admin creation only; remove after use | — |
+
+Never commit `.env` or `.env.test`; both are gitignored.
+
+## Development commands
+
+```powershell
+npm ci                       # install exactly the locked dependencies
+npm run build                # TypeScript compile (strict)
+npm test                     # unit, HTTP and contract tests (no database needed)
+npm run docs:openapi         # regenerate docs/openapi.yaml after API changes
+npm run docs:openapi:validate  # Spectral + swagger-parser validation
+npm run db:migrate           # apply migrations
+npm run db:migrate:status
+npm run db:seed              # seed governorates, sample villages, roles
+```
+
+### Integration tests (real PostgreSQL)
+
+Integration tests write to and truncate tables, so they run only against a disposable test database. Person 5's suites also require a marked database, which is a deliberate safety guard:
+
+1. Create the database. Its name must match `qaryati_p5_it_<13 digits>_<8 hex>`, for example `qaryati_p5_it_1764460800000_ab12cd34`.
+2. In that database, create the marker:
+
+   ```sql
+   CREATE TABLE public.qaryati_person5_test_guard (database_name text, purpose text, marker_token text);
+   INSERT INTO public.qaryati_person5_test_guard VALUES ('<db name>', 'PERSON5_DISPOSABLE_INTEGRATION_TESTS_ONLY', '<64 hex token>');
+   ```
+
+3. Create `.env.test` from `.env.test.example` with:
+   - the test connection variables;
+   - `DB_TEST_NAME=<db name>`;
+   - `PERSON5_TEST_DB_MARKER_TOKEN=<64 hex token>`;
+   - `PERSON5_TEST_DB_CONFIRM=ALLOW_DESTRUCTIVE_PERSON5_TESTS:<db name>`.
+4. Run:
+
+   ```powershell
+   $env:NODE_ENV = "test"
+   npx sequelize-cli db:migrate --env test
+   npx jest --config jest.integration.config.js --runInBand
+   ```
+
+### Performance tests
+
+Both mandatory k6 scenarios (a read-heavy population history read and an authenticated EDITOR write flow), with reproducible fixtures and commands, are in [docs/PERFORMANCE.md](docs/PERFORMANCE.md). Measured on the integrated system:
+
+| Scenario | Load (steady 60 s) | Average | p95 | Errors |
+|---|---|---|---|---|
+| Read: `GET /population/:villageId` (500 rows) | 40 req/s | 21.45 ms | 28.31 ms | 0% |
+| Write: create source → create estimate → update estimate (JWT, audited) | 30 writes/s | 10.23 ms | 15.97 ms | 0% |
+| Read before the documented optimization (same load) | 40 req/s | 34.84 ms | 74.04 ms | 0% |
+
+## Project structure
 
 ```text
 src/
-├── app.ts             # Express app and shared middleware
-├── server.ts          # Startup and graceful shutdown
-├── config/            # Environment and database connection
-├── routes/            # Endpoints and middleware wiring
-├── controllers/       # HTTP input/output
-├── services/          # Business rules and transactions
-├── repositories/      # Database access and queries
-├── models/            # Sequelize models and associations
-├── validators/        # Zod schemas
-├── middleware/        # Shared Express middleware
-├── errors/            # Application errors
-├── interfaces/        # Shared TypeScript types
-└── utils/             # Reusable helpers
+├── app.ts / server.ts   Express app (importable by Supertest) and process lifecycle
+├── config/              Validated environment, database, JWT secret
+├── routes/              Endpoints and middleware chains
+├── middleware/          access-policy (authN → authZ), validation, CORS, errors, rate limits
+├── controllers/         HTTP in/out; trusted audit actor
+├── services/            Business rules, transactions, audit
+├── repositories/        Data access
+├── models/              Sequelize models and associations
+├── validators/          Zod request schemas (also generate OpenAPI)
+├── external/            Geocoding provider abstraction, retry, timeout, throttle, cache
+├── docs/                Permission matrix and OpenAPI builder
+├── cli/                 Operator commands (admin bootstrap)
+└── utils/               Logger, response helpers, hashing, tokens
+migrations/ seeders/     Schema history and reference data
+tests/                   Unit/HTTP/contract tests; tests/integration for real PostgreSQL
+performance/ scripts/    k6 scenarios, fixtures, OpenAPI generation
 ```
 
-**Request flow:** Route → Validation → Controller → Service → Repository → Model → PostgreSQL
+Request flow: Route → access policy (authentication → role) → Zod validation → Controller → Service (transaction + audit) → Repository → Model → PostgreSQL.
 
-Rules:
-- Routes define endpoints; controllers handle HTTP; services own business logic; repositories own database queries.
-- Use shared validation, error handling, and response helpers. Keep responsibilities separate and testable.
-- Changes to database structure require **Sequelize migrations**, never `sequelize.sync()` or manual schema edits.
-- Keep `app.ts` independent of the HTTP listener so Supertest can import it.
-- Name files by feature within each layer: `facility.service.ts`, `facility.repository.ts`, etc.
+## Engineering rules
 
-## Adding a Feature
+- **Layering:** routes wire endpoints, controllers handle HTTP, services own rules and transactions, repositories own queries. Use the shared validation, error and response helpers.
+- **Schema changes:** only through new Sequelize migrations with unique timestamps. Never `sync()`, and never rewrite an applied migration.
+- **Access control:** every new route needs an entry in `src/docs/permission-matrix.ts` and, if protected, `requireEditor`, `requireAdmin` or `authorize(...)`. `tests/route-access-policy.test.js` enforces this.
+- **Auditing:** every write records an audit entry inside the same transaction, through `AuditService` with `getAuthenticatedActor(req)`.
+- **API changes:** run `npm run docs:openapi`. The contract tests fail if the committed spec is stale.
+- **Response format:** success is `{ "success": true, "data": ..., "pagination"? }`. Errors are `{ "success": false, "error": { "code", "message", "details"? } }`. Never expose secrets or stack traces.
 
-Each teammate adds the files their assigned feature needs, following the same sequence:
+## Git workflow
 
-1. **Model + migration:** Define the table, constraints, and relationships; register the model in `src/models/index.ts`.
-2. **Repository:** Implement Sequelize queries (or justified raw SQL).
-3. **Service:** Implement business rules and transaction boundaries.
-4. **Validator:** Define Zod input schemas.
-5. **Controller + routes:** Handle HTTP and register routes in `src/routes/index.ts`.
-6. **Tests + API documentation:** Cover success, errors, and relevant integration behavior.
+1. Branch from the latest `dev`: `git switch dev; git pull; git switch -c feature/<topic>`.
+2. Commit focused changes with their migration, tests and docs.
+3. Push the feature branch and open a pull request into **`dev`**. Review it, and require the build plus unit, contract and integration tests to pass.
+4. When `dev` passes the release verification, open a pull request from `dev` into **`main`**. Never commit or push directly to `main`.
 
-Coordinate any changes to another teammate's tables or shared contracts before editing them.
-
-## API Standards
-
-- Base path: `/api/v1`
-- Use resource-oriented URLs, appropriate HTTP methods/status codes, and pagination/filtering where relevant.
-- Successful responses: `{ "success": true, "data": ... }` (optional pagination/metadata).
-- Error responses: `{ "success": false, "error": { "code": "...", "message": "..." } }`.
-- Validate request data and never expose secrets or internal stack traces.
-
-## Database and Testing
-
-Each developer runs an **independent local PostgreSQL database** in Docker. Git shares migrations and seeders, **not** local rows. Never commit real `.env` or `.env.test` files.
-
-Use `.env.test.example` to create `.env.test`; set the local database password there when testing outside Docker. `DB_TEST_NAME` must differ from `DB_NAME`. Inside Docker, Compose supplies the `db` hostname and local database credentials; when running Node.js on the host, `.env` and `.env.test` use `localhost`. Integration tests must use the isolated test database only.
-
-```bash
-docker compose exec api npm run build
-docker compose exec api npm test
-docker compose exec api npm run db:migrate:status
-```
-
-For Village Core integration tests, after configuring `.env.test`:
-
-```bash
-docker compose exec api npm run db:test:create  # only once, if the test DB does not exist
-docker compose exec api npm run test:village
-```
-
-The integration suite clears Village Core tables in the test database. **Never point tests at development or shared data.**
-
-## Module Documentation
-
-- History, heritage, landmarks, and the shared audit trail: [docs/history-heritage-landmarks.md](docs/history-heritage-landmarks.md). To record your own module's changes, see its "How teammates record their own changes" section.
-- Authentication, roles, the permission matrix, CORS and token policy: [docs/SECURITY_ACCESS_CONTROL.md](docs/SECURITY_ACCESS_CONTROL.md). Every new route must be added to that matrix (enforced by `tests/route-access-policy.test.js`).
-
-## Git Workflow
-
-1. Update your local `main`; create a feature branch from it.
-2. Implement your assigned feature with its migration and tests.
-3. Commit focused changes and push **only to your branch**.
-4. Open a Pull Request to `main`; review and test before merging.
-
-Do not commit passwords, local environment files, or generated build artifacts.
-
-## Course Deliverables
-
-Besides the implementation, the team must provide API documentation, an architecture diagram, a database ERD, at least **three ADRs**, security and configuration decisions, and k6 (or approved equivalent) performance measurements with before/after analysis. Document actual engineering decisions and results rather than placeholder claims.
-See [docs/geography-external-api.md](docs/geography-external-api.md) for Geography, Nearby Places and the External API.
+Do not commit passwords, `.env` files, or build output (`dist/`, `coverage/`).
