@@ -20,6 +20,7 @@ Advanced Software Engineering — Fall 2026 (Dr. Amjad AbuHassan).
 | Architecture, layers, module boundaries, ERD, transactions, audit, external API, deployment | [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) |
 | API reference (OpenAPI 3.1, every endpoint) | [docs/openapi.yaml](docs/openapi.yaml), or live at `GET /api/v1/openapi.json` |
 | Authentication, roles, permission matrix, token/password policy, CORS | [docs/SECURITY_ACCESS_CONTROL.md](docs/SECURITY_ACCESS_CONTROL.md) |
+| Who may create/edit/verify/remove each information type; conflicting, incomplete and unverified data | [docs/DATA_GOVERNANCE.md](docs/DATA_GOVERNANCE.md) |
 | Performance tests and measured results | [docs/PERFORMANCE.md](docs/PERFORMANCE.md) |
 | Architecture Decision Records | [docs/ADR.md](docs/ADR.md) and [docs/adr/](docs/adr/) |
 | Module guides | [Village Core](docs/VILLAGE_CORE_DOCUMENTATION.md) · [Geography & External API](docs/geography-external-api.md) · [Population & Sources](docs/population-api.md) · [History, Heritage, Landmarks & Audit](docs/history-heritage-landmarks.md) |

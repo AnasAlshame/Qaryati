@@ -45,6 +45,7 @@ const buildSubject = () => {
     upsertCurrentName: jest.fn(),
     deleteCurrentName: jest.fn(),
     deleteVillage: jest.fn(),
+    countDependents: jest.fn().mockResolvedValue({ villageNames: 1, populationRecords: 3 }),
   };
 
   return {
@@ -190,13 +191,24 @@ describe('VillageService', () => {
     expect(result.nameOrigin).toBe('New origin');
   });
 
-  it('deletes an existing village in a transaction', async () => {
-    const { service, repository, transaction } = buildSubject();
+  it('deletes an existing village in a transaction and audits the cascaded rows', async () => {
+    const { service, repository, transaction, audit } = buildSubject();
     const entity = { id: villageId };
     repository.findEntityById.mockResolvedValue(entity);
+    const actor = { id: 'a0000000-0000-4000-8000-0000000000ad', role: 'ADMIN' };
 
-    await service.delete(villageId);
+    await service.delete(villageId, actor);
 
+    expect(repository.countDependents).toHaveBeenCalledWith(villageId, { transaction });
     expect(repository.deleteVillage).toHaveBeenCalledWith(entity, { transaction });
+    expect(audit.record).toHaveBeenCalledWith(
+      expect.objectContaining({
+        actor,
+        action: 'DELETE',
+        entityType: 'Village',
+        before: expect.objectContaining({ cascaded: { villageNames: 1, populationRecords: 3 } }),
+      }),
+      transaction,
+    );
   });
 });

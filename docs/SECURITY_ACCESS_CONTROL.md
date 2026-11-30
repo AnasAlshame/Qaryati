@@ -8,6 +8,8 @@ This document is the single reference for who may call what. The matrix below is
 
 The matrix data lives in `src/docs/permission-matrix.ts` (tests and the OpenAPI generator import it). Change it together with the routes and this table.
 
+For what each role may do to each type of information (create, edit, verify, remove), including revision-based resources, see [DATA_GOVERNANCE.md](DATA_GOVERNANCE.md).
+
 ## Roles
 
 | Role | Granted by | Purpose |

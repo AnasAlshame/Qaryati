@@ -5,7 +5,7 @@
 | Date | 2026-11-30 |
 | Baseline | `dev` @ `fefac07` (all five team branches integrated; audit in [INTEGRATION_BASELINE_AUDIT.md](INTEGRATION_BASELINE_AUDIT.md)) |
 | Release branch | `fix/system-wide-auth-rbac` (fast-forward of `dev`, 6 commits); `main` untouched |
-| Requirements source | The official PDF was **not available** to the verifier. Requirements are taken from the specification sections quoted in the repository (Person 1 matrix, README course deliverables, module docs). Rows marked † should be confirmed against the PDF. |
+| Requirements source | Initially reconstructed from the specification sections quoted in the repository. The five † items were then checked by the project reviewer against Dr. Amjad AbuHassan's original six-page specification, and the reviewer's decisions are applied below (§2, "Reviewer decisions"). The verifier did not read the PDF directly. |
 | Environment | Windows 11, i7-12700H, 15.7 GB RAM. Node 24.14 (host) / Node 22.23 (image). PostgreSQL 16.16 and k6 0.57.0 in Docker Desktop 29.9.3. |
 
 ## 1. Release qualification — actual results
@@ -14,10 +14,10 @@
 |---|---|---|---|
 | 1 | Clean install | `rm -rf node_modules; npm ci` | ✓ |
 | 2 | Build | `npm run build` (tsc, strict) | ✓ exit 0, 0 errors |
-| 3 | Dependency audit | `npm audit --omit=dev` / `npm audit` | ✓ **0** production vulnerabilities. 21 moderate in dev tooling only (Jest chain and `sequelize-cli → js-beautify → minimatch/glob`); fixes require `--force` major downgrades. Not shipped: the production image installs with `--omit=dev`. |
+| 3 | Dependency audit | `npm audit --omit=dev` / `npm audit` / `npm audit fix` | ✓ **0** production vulnerabilities. 21 moderate advisories remain in dev tooling, all from two transitive packages: `minimatch` (GHSA-g3hv-75wg-m249, patched only in ≥ 11.0.1) and `glob` (GHSA-3g3m-2fjr-6pw4, patched only after 14.0.1). They come in through Jest 30's coverage stack (`test-exclude`) and `sequelize-cli → js-beautify → editorconfig`. `npm audit fix` resolves none of them; npm's only offer is a breaking Jest 30 → 29 downgrade, and forcing new majors under these tools would break them. Accepted risk: they process only trusted, repository-defined glob patterns during development and testing, and they are absent from the production image (`--omit=dev`, verified in #10). |
 | 4 | Fresh database | New marked database, `db:migrate` + `db:seed:all` | ✓ 24/24 migrations, 3/3 seeders. Earlier fresh-database check: full `undo:all` (24 down) and re-apply ✓ |
 | 5 | Unit, HTTP and contract tests | `npx cross-env NODE_ENV=test jest --runInBand` | ✓ **49/49 suites, 514/514 tests** (14.0 s) |
-| 6 | PostgreSQL integration tests | `jest -c jest.integration.config.js --runInBand` | ✓ **18/18 suites, 177/177 tests** (36.8 s). Re-run on the same (dirty) database: 177/177 ✓ (no order dependence) |
+| 6 | PostgreSQL integration tests | `jest -c jest.integration.config.js --runInBand` | ✓ **18/18 suites, 178/178 tests** (final run after Prompt 9). The earlier 177-test suite also passed on a fresh database and again on a re-run against the dirty database (no order dependence) |
 | 7 | OpenAPI validation | `npm run docs:openapi:validate` | ✓ Spectral (OAS ruleset) **0 errors / 0 warnings**; swagger-parser **valid**. Drift test: committed spec equals generated ✓ |
 | 8 | Fresh Docker deployment | `docker compose -p qaryati-release up -d --build` (isolated project, ports and volumes) | ✓ db healthy → api: 24 migrations + 3 seeders → `healthy`; `/health` 200 |
 | 9 | Restart | `docker compose restart api` | ✓ "No migrations were executed", seeders skipped, `healthy` again |
@@ -26,8 +26,8 @@
 | 12 | End-to-end workflow, all five modules, real JWT | `node scripts/e2e-smoke.js` against the deployment | ✓ **43/43 checks** (see §3) |
 | 13 | External API, success | live `GET /geography/:id/suggestions?q=Birzeit` → Nominatim | ✓ 200, 1 suggestion |
 | 14 | External API, failure | live API with `GEOCODER_BASE_URL=http://127.0.0.1:9`, timeout 1 s, 1 retry | ✓ 502 `EXTERNAL_SERVICE_UNAVAILABLE` (structured) in 1.04 s; API `/health` still 200. Timeout, retry, 429, invalid payload and cache cases: unit tests in `geocoding-provider.test.js` ✓ |
-| 15 | k6 read-heavy scenario, final build | `performance/population-history.js` | ✓ 2,401 requests at 40 req/s, avg 19.29 ms, **p95 24.69 ms**, 0% errors, 0 dropped |
-| 16 | k6 authenticated write scenario, final build | `performance/authenticated-writes.js` | ✓ 1,803 writes at 30 writes/s, avg 9.39 ms, **p95 14.44 ms**, 0% errors, checks 100% |
+| 15 | k6 read-heavy scenario, final build | `performance/population-history.js` | ✓ target 40 req/s, **achieved 40.0 req/s** (2,401 completed in the 60 s steady window), avg 19.29 ms, **p95 24.69 ms**, 0% errors, 0 dropped |
+| 16 | k6 authenticated write scenario, final build | `performance/authenticated-writes.js` | ✓ target 30 writes/s, **achieved 30.0 writes/s** (1,803 completed in 60 s), avg 9.39 ms, **p95 14.44 ms**, 0% errors, checks 100% |
 | 17 | Read optimization before/after | same workload with `raw`/`nest` removed | ✓ reproduced: p95 74.04 → 28.31 ms (−62%); server time 24.61 → 10.62 ms |
 | 18 | Repository hygiene | `git ls-files` secret/env scan, credential pattern grep, `git status --ignored` | ✓ no secrets or env files tracked; `.env.test`, `dist/`, `coverage/`, `node_modules/` ignored |
 
@@ -46,7 +46,7 @@ Raw k6 summaries: [`performance/results/`](../performance/results/). Methodology
 | R-03 | Alternative, historical, transliteration and former names | `village_names.type` (5 types), case-insensitive uniqueness | `village-name-*`, `village-name-edge-cases.integration`, E2E #15 | PASS |
 | R-04 | Name meaning or origin | `villages.name_origin` | `village-http`, audit-coverage | PASS |
 | R-05 | Administrative affiliation: governorate | 16 PCBS governorates, FK RESTRICT, `GET /governorates` | `administrative-structure.integration`, E2E #9–10 | PASS |
-| R-06 | Local or municipal relationship † | `local_authorities` + composite FK (same governorate, enforced by PostgreSQL), `/local-authorities`, village `localAuthorityId` filter ([ADR](adr/local-authority-composite-key.md)) | `administrative-structure.integration` (including a raw-SQL bypass attempt), E2E #13–14 | PASS (was FAIL) |
+| R-06 | Local or municipal relationship | `local_authorities` + composite FK (same governorate, enforced by PostgreSQL), `/local-authorities`, village `localAuthorityId` filter ([ADR](adr/local-authority-composite-key.md)) | `administrative-structure.integration` (including a raw-SQL bypass attempt), E2E #13–14 | PASS (was FAIL) |
 | R-07 | Search across all names; filter, sort, paginate | ILIKE with escaping, correlated raw SQL sort, whitelists | `village.integration` (all 5 name types, `%`/`_` literals), E2E #16–17 | PASS |
 | R-08 | Village and name CRUD | `/villages`, `/villages/:id/names` | HTTP, integration, E2E | PASS (now authorized and audited) |
 | R-09 | Geography: coordinates, elevation, area, description, provenance | `geographies` with CHECKs, `coordinatesSource` | `geography-*`, audit-coverage, E2E #18 | PASS |
@@ -55,9 +55,10 @@ Raw k6 summaries: [`performance/results/`](../performance/results/). Methodology
 | R-12 | Historical population with sources; conflicting estimates kept | `population_records` unique (village, year, source) → `sources` | `population.integration`, audit-coverage, E2E #21–25 | PASS |
 | R-13 | Source and citation management | `POST/GET /sources` (paginated, searchable, duplicate-citation protection) | `source-*`, `population.integration` | PASS |
 | R-14 | Historical overview (revisions) and timeline (partial dates, certainty) | `historical_overviews`, `historical_events` | `history.integration` with real JWT, E2E #26 | PASS (was FAIL: writes always 401) |
-| R-15 | Heritage items | `heritage_items` | `heritage-landmark.integration`, E2E #27 | PASS (was FAIL) † create and read only |
-| R-16 | Landmarks | `landmarks` (optional paired coordinates) | `heritage-landmark.integration`, E2E #28 | PASS (was FAIL) † create and read only |
-| R-17 | Audit trail of important changes † | Transactional, append-only (database trigger), all 16 write paths; `GET /audit-logs` ([ADR](adr/transactional-append-only-audit.md)) | `audit.integration`, `audit-coverage.integration` (attribution, diff, rollback per module, tamper attempts), E2E #33–40 | PASS (was PARTIAL) |
+| R-15 | Heritage items | `heritage_items`; append-only correction model justified in [DATA_GOVERNANCE.md §3](DATA_GOVERNANCE.md) | `heritage-landmark.integration`, E2E #27 | PASS (was FAIL) |
+| R-16 | Landmarks | `landmarks` (optional paired coordinates); same model as R-15 | `heritage-landmark.integration`, E2E #28 | PASS (was FAIL) |
+| R-17 | Audit trail of important changes | Transactional, append-only (database trigger), all 16 write paths; cascading village deletion records exact per-table counts of removed rows; credential-like keys redacted; `GET /audit-logs` ([ADR](adr/transactional-append-only-audit.md)) | `audit.integration`, `audit-coverage.integration` (attribution, diff, rollback per module, cascade counts, tamper attempts), `user-admin.integration` (no password data in audit), E2E #33–40 | PASS (was PARTIAL) |
+| R-17a | Permissions to create, edit, verify and remove each information type; handling of conflicting, incomplete and unverified data | [DATA_GOVERNANCE.md](DATA_GOVERNANCE.md): lifecycle table for all 16 information types (including revision-based resources) and a data-quality policy table, each rule with its implementing test | Route guard + `access-control.integration`; `population.integration`, `history.integration`, `heritage-landmark.integration`, `nearby-place-service.test` | PASS |
 | R-18 | Agricultural products | `/villages/:villageId/agricultural-products` | HTTP, integration, RBAC, E2E #29 | PASS |
 | R-19 | Economic activities | `/economy/:villageId` | HTTP, integration, E2E #30 | PASS |
 | R-20 | Facilities and services | `/facilities` | HTTP, integration, E2E #31 | PASS |
@@ -79,8 +80,8 @@ Raw k6 summaries: [`performance/results/`](../performance/results/). Methodology
 
 | ID | Requirement | Evidence | Status |
 |---|---|---|---|
-| N-01 | Relational database + ORM | PostgreSQL 16, Sequelize 6, 19 tables | PASS |
-| N-02 | Selected native/raw SQL † | Correlated raw subquery for multilingual sorting (`village.repository.ts`); raw DDL for partial and expression indexes, composite FK and PL/pgSQL trigger; `EXPLAIN (ANALYZE, BUFFERS)` tooling | PASS † |
+| N-01 | Relational database + ORM | PostgreSQL 16, Sequelize 6, 18 tables | PASS |
+| N-02 | Selected native/raw SQL data access | Runtime data access: (1) the correlated raw SQL subquery that sorts villages by current Arabic name (`VillageRepository.findPage`); (2) the parameterized raw SQL that counts cascaded rows for audited village deletion (`VillageRepository.countDependents`). DDL and `EXPLAIN (ANALYZE, BUFFERS)` tooling are supporting evidence only | `village.integration` (sorting), `audit-coverage.integration` (cascade counts) | PASS |
 | N-03 | Versioned REST API | `/api/v1` | PASS |
 | N-04 | REST conventions | Resource URLs, correct methods and status codes (201/204/401/403/404/409); one documented legacy quirk (`/population/{id}`) | PASS with documented limitation |
 | N-05 | Pagination on collection endpoints | All large collections; population history returns the full series by design (bounded per village; benchmarked at 500 rows) | PASS |
@@ -90,7 +91,7 @@ Raw k6 summaries: [`performance/results/`](../performance/results/). Methodology
 | N-09 | Docker | Compose deployment + restart ✓; production image ✓ | PASS |
 | N-10 | Automated tests | 514 unit/HTTP/contract + 177 integration; no test doubles in the authentication path | PASS |
 | N-11 | Logging and correlation | Structured JSON, request IDs, redaction | PASS |
-| N-12 | Performance testing with before/after analysis | Two k6 scenarios executed twice; optimization reproduced | PASS |
+| N-12 | Performance testing with before/after analysis | Two k6 scenarios executed twice; average, p95, target vs achieved throughput, error rate, workload and bottleneck analysis reported; optimization reproduced | PASS |
 
 ### Documentation deliverables
 
@@ -103,7 +104,18 @@ Raw k6 summaries: [`performance/results/`](../performance/results/). Methodology
 | D-E | Security and configuration decisions | [SECURITY_ACCESS_CONTROL.md](SECURITY_ACCESS_CONTROL.md), README configuration table | PASS |
 | D-F | Performance measurements before/after | [PERFORMANCE.md](PERFORMANCE.md) + raw results | PASS |
 
-**Tally:** 46 requirements. 46 PASS (one with a documented limitation). 5 marked † for confirmation against the PDF.
+**Tally:** 47 requirements. 47 PASS (N-04 with a documented limitation).
+
+### Reviewer decisions (from the official specification) applied
+
+| † item | Decision | Resolution |
+|---|---|---|
+| R-06 municipal relationship | Required | Implemented and verified (local authorities) |
+| R-15/R-16 PATCH/DELETE for history, heritage, landmarks | Not explicitly mandatory, but the permissions and the correction policy must be justified | Append-only and revision model kept; permissions and policy documented with evidence in [DATA_GOVERNANCE.md](DATA_GOVERNANCE.md) |
+| R-17 audit scope | Important mutations, cascades, attribution, rollback, sensitive-data exclusion | All confirmed by tests; cascade counts added |
+| Provenance models | Acceptable if consistent and documented | Documented in [DATA_GOVERNANCE.md §2](DATA_GOVERNANCE.md) |
+| N-02 raw SQL | Must be real data access, not DDL alone | Two runtime raw SQL queries (sort, cascade count) |
+| REST URL styles, in-memory cache and rate limit | Acceptable if documented | Documented (§6) |
 
 ## 3. End-to-end evidence (Docker deployment, real JWT)
 
@@ -157,8 +169,8 @@ Raw k6 summaries: [`performance/results/`](../performance/results/). Methodology
 
 ## 6. Remaining limitations (honest list)
 
-1. **Specification not available:** requirements marked † (R-06, R-15/R-16 update and delete, R-17 scope, N-02) were interpreted from the repository's quotations.
-2. **Heritage, landmarks and timeline events have create and read only**, as Person 4 designed them. Overviews are revisioned. If the PDF requires editing or deleting these items, add PATCH/DELETE with audit.
+1. **Specification read indirectly:** the verifier did not read the PDF itself. The † items were resolved through the reviewer's reading of the official specification.
+2. **Heritage, landmarks and timeline events are append-only** (corrections are new entries; removal happens with the village), as justified in [DATA_GOVERNANCE.md §3](DATA_GOVERNANCE.md). In-place PATCH/DELETE would be an additive change if ever required.
 3. **Two provenance models coexist:** population uses the normalized `sources` table, while history, heritage and landmarks use structured JSON references. This is documented ([ARCHITECTURE.md §4](ARCHITECTURE.md)); unifying them would be a schema change across Person 4's module.
 4. **`/population/{id}` legacy quirk:** it means a village ID on GET and a record ID on PUT/DELETE. It is kept for compatibility and documented in OpenAPI.
 5. **Mixed URL styles for village-owned resources:** for example `/economy/:villageId` versus `/villages/:villageId/agricultural-products`. These were left unchanged to avoid breaking existing clients.
@@ -169,4 +181,4 @@ Raw k6 summaries: [`performance/results/`](../performance/results/). Methodology
 
 ## 7. Verdict
 
-**READY for review on `dev`.** Every requirement identifiable from the repository has implementation and verification evidence. All quality gates pass: build, 514 + 177 tests, OpenAPI, Docker deployment and restart, production image, live end-to-end workflow, and both k6 scenarios. Final sign-off depends on confirming the † items against the official PDF and deciding item 2 of §6. `main` must only be updated through a reviewed `dev → main` pull request.
+**READY for independent review.** Every requirement has implementation and verification evidence, including the five items the reviewer resolved against the official specification. All quality gates pass: build, 514 + 178 tests, OpenAPI, Docker deployment and restart, production image, live end-to-end workflow, and both k6 scenarios. The release branch is pushed for review. `dev` and `main` must only be updated through reviewed pull requests (`feature → dev → main`).

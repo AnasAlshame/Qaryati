@@ -85,6 +85,39 @@ describe('System-wide audit coverage', () => {
     expect(deletion.changes.before).toMatchObject({ governorateId: GOVERNORATE_ID });
   });
 
+  it('records exactly which dependent rows a cascading village deletion removed', async () => {
+    const source = (await call('post', '/sources', { title: `Cascade ${randomUUID()}`, reference: 'r' }).expect(201)).body.data;
+    await call('post', `/villages/${villageId}/names`, { name: 'Cascade Alias', language: 'en', type: 'ALTERNATIVE' }).expect(201);
+    await call('put', `/geography/${villageId}`, { latitude: 32, longitude: 35 }).expect(201);
+    await call('post', '/population', { villageId, sourceId: source.id, year: 1922, population: 500 }).expect(201);
+    await call('post', '/population', { villageId, sourceId: source.id, year: 1931, population: 600 }).expect(201);
+    await call('post', '/heritage', { villageId, category: 'FOOD', name: 'Cascade dish' }).expect(201);
+    await call('post', '/facilities', { villageId, nameAr: 'مدرسة', category: 'EDUCATION' }).expect(201);
+
+    await call('delete', `/villages/${villageId}`, undefined, admin.auth).expect(204);
+
+    const deletion = await AuditLog.findOne({ where: { entityId: villageId, action: 'DELETE' }, raw: true });
+    expect(deletion).toMatchObject({ actorId: admin.user.id, actorRole: 'ADMIN' });
+    expect(deletion.changes.before.cascaded).toEqual({
+      villageNames: 2,
+      geographies: 1,
+      nearbyPlaces: 0,
+      populationRecords: 2,
+      historicalOverviews: 0,
+      historicalEvents: 0,
+      heritageItems: 1,
+      landmarks: 0,
+      agriculturalProducts: 0,
+      economicActivities: 0,
+      facilities: 1,
+      unlinkedNearbyReferences: 0,
+    });
+    // The children are really gone, and their own audit entries survive.
+    const [[{ n }]] = await sequelize.query('SELECT count(*)::int AS n FROM population_records WHERE village_id = :villageId', { replacements: { villageId } });
+    expect(n).toBe(0);
+    expect(await AuditLog.count({ where: { villageId, entityType: 'PopulationRecord' } })).toBe(2);
+  });
+
   it('audits geography and nearby places with provenance', async () => {
     await call('put', `/geography/${villageId}`, { latitude: 31.9, longitude: 35.2 }).expect(201);
     await call('put', `/geography/${villageId}`, { latitude: 31.95, longitude: 35.2, elevationMeters: 800 }).expect(200);

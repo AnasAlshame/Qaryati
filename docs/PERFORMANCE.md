@@ -65,7 +65,7 @@ Both scenarios use a k6 `constant-arrival-rate` executor: a 10-second warm-up, t
 
 | | Read-heavy | Authenticated write |
 |---|---|---|
-| Steady arrival rate | 40 requests/s | 10 flows/s = **30 writes/s** |
+| **Target** arrival rate (k6 `constant-arrival-rate`) | 40 requests/s | 10 flows/s = **30 writes/s** |
 | Max VUs | 80 | 80 |
 | Latency threshold | p95 < 250 ms | p95 < 300 ms per write |
 | Error threshold | < 1% | < 1% |
@@ -81,8 +81,10 @@ Both scenarios use a k6 `constant-arrival-rate` executor: a 10-second warm-up, t
 
 | Metric | Read-heavy (current code) | Authenticated write |
 |---|---|---|
-| Completed requests | 2,400 | 1,800 |
-| Throughput | 40 req/s (2,400 / 60 s) | 30 writes/s (1,800 / 60 s) |
+| Target in the steady window | 40 req/s × 60 s = 2,400 | 30 writes/s × 60 s = 1,800 |
+| Completed in the steady window (`steady_requests`) | 2,400 | 1,800 |
+| **Achieved throughput** (completed / 60 s steady window) | **40.0 req/s** (100% of target, 0 dropped) | **30.0 writes/s** (100% of target, 0 dropped) |
+| Rate printed by k6 for `steady_requests` | 34.25/s | 25.65/s |
 | Average latency | **21.45 ms** | **10.23 ms** |
 | Median | 21.21 ms | 8.94 ms |
 | p90 | 26.25 ms | 15.14 ms |
@@ -106,12 +108,20 @@ Both scenarios were re-run during release qualification on the final code (after
 
 | Steady phase | Read-heavy | Authenticated write |
 |---|---|---|
-| Completed | 2,401 requests (40 req/s) | 1,803 writes (30 writes/s), checks 100% (1,893/1,893) |
+| Completed in steady window / target | 2,401 / 2,400 | 1,803 / 1,800; checks 100% (1,893/1,893) |
+| **Achieved throughput** (completed / 60 s) | **40.0 req/s** | **30.0 writes/s** |
+| Rate printed by k6 for `steady_requests` | 34.26/s | 25.71/s |
 | Average | 19.29 ms | 9.39 ms |
 | p90 / p95 | 23.46 ms / **24.69 ms** | 13.53 ms / **14.44 ms** |
 | Max | 38.45 ms | 19.82 ms |
 | Errors / dropped | 0% / 0 | 0% / 0 |
 | Thresholds | all passed | all passed |
+
+**Target vs achieved:**
+
+- The arrival rate is the **target** load that k6 tries to inject. The achieved throughput is what the API actually completed in the 60-second steady window. A system that falls behind shows achieved < target and non-zero `dropped_iterations`, as in the team's original unoptimized run (31.73 req/s achieved against a 40 req/s target, 496 dropped).
+- k6 divides each counter by the **whole run** (10 s warm-up + 60 s steady + shutdown ≈ 70 s). That is why its printed `steady_requests` rate (e.g. 34.26/s) is lower than the achieved steady throughput (2,401 / 60 s = 40.0/s).
+- In every run here, achieved equals target, with 0 dropped iterations.
 
 ## Read optimization: before and after, reproduced
 
@@ -125,6 +135,7 @@ The team's earlier analysis ([population-performance.md](population-performance.
 | Max | 121.30 ms | 52.81 ms | −56% |
 | Server time (`http_req_waiting`, average) | 24.61 ms | 10.62 ms | −57% |
 | Transfer time (`http_req_receiving`, average) | 10.08 ms | 10.78 ms | unchanged |
+| Achieved throughput (target 40 req/s) | 40.0 req/s (2,400 / 60 s) | 40.0 req/s (2,400 / 60 s) | same |
 | Errors / dropped | 0 / 0 | 0 / 0 | |
 
 **Root cause confirmed:**

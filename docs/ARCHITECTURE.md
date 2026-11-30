@@ -36,7 +36,7 @@ flowchart TB
 | Validators | Zod request schemas (`body`, `params`, `query`) | Strict objects reject unknown fields. The same schemas generate the OpenAPI document. |
 | Controllers | Map HTTP to service calls | They take the audit actor only from `req.authenticatedUser`. |
 | Services | Rules, invariants, transactions, audit | Receive repositories, audit service and database through constructor injection, so they can be unit tested. |
-| Repositories | Data access | Sequelize queries; raw SQL where it is clearer or faster (e.g. multilingual sort subquery). |
+| Repositories | Data access | Sequelize queries; parameterized raw SQL where it is clearer or faster: the correlated multilingual sort subquery (`VillageRepository.findPage`) and the cascade count for audited deletions (`VillageRepository.countDependents`). |
 | Models | Table mapping and associations | Registered once in `models/index.ts`. The schema is changed only through migrations. |
 | External | Third-party providers behind interfaces | `GeocodingProvider` interface, Nominatim implementation, resilience wrappers. |
 
@@ -184,6 +184,8 @@ Migrations are timestamped and reversible (all 24 roll back and re-apply on a fr
 
 ### Provenance and incomplete or conflicting data
 
+The full policy, with evidence per rule, is in [DATA_GOVERNANCE.md](DATA_GOVERNANCE.md).
+
 - **Population:** each estimate references a normalized `sources` row. Different sources may disagree for the same year, and both values are stored.
 - **History, heritage, landmarks:** structured JSON source references (title, author, year, URL, pages). Partial dates (year only, or year and month), an `isApproximate` flag and `certainty` (CONFIRMED, PROBABLE, DISPUTED) represent uncertain history. Overview edits create revisions with optimistic concurrency.
 - **Geography:** `coordinatesSource` records whether coordinates were entered manually (the only value the API writes) or would come from a provider. Geocoder results are never saved automatically ([ADR](adr/geocoding-suggestions-not-auto-saved.md)).
@@ -208,7 +210,7 @@ Migrations are timestamped and reversible (all 24 roll back and re-apply on a fr
 |---|---|
 | `actor_id`, `actor_role` | The authenticated user from the verified JWT, or `system:bootstrap-admin` for the operator CLI |
 | `action`, `entity_type`, `entity_id`, `village_id` | What was changed, and which village it belongs to |
-| `changes` | `CREATE`: `{before: null, after}`. `UPDATE`: only the changed fields. `DELETE`: `{before, after: null}`. Credential-like keys are redacted. |
+| `changes` | `CREATE`: `{before: null, after}`. `UPDATE`: only the changed fields. `DELETE`: `{before, after: null}`. A village `DELETE` also records `before.cascaded`: the number of rows removed by `ON DELETE CASCADE` in each child table, counted in the same transaction with one parameterized raw SQL query (`VillageRepository.countDependents`). Credential-like keys are redacted. |
 | `created_at` | Server timestamp |
 
 **Covered writes:** villages, village names, local authorities, geography, nearby places, sources, population records, historical overviews and events, heritage items, landmarks, agricultural products, economic activities, facilities, user role and status changes, and admin bootstrap.

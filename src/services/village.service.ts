@@ -263,6 +263,9 @@ export class VillageService {
       });
       if (!village) throw new NotFoundError('Village not found', 'VILLAGE_NOT_FOUND');
       const snapshot = await this.repository.findById(id, { transaction });
+      // Rows removed by ON DELETE CASCADE are not audited one by one; their counts are
+      // recorded on the village's DELETE entry (and the village row is locked above).
+      const cascaded = await this.repository.countDependents(id, { transaction });
       await this.repository.deleteVillage(village, { transaction });
       // The audit row has no foreign key to villages, so it outlives the deletion.
       await this.audit.record(
@@ -272,7 +275,7 @@ export class VillageService {
           entityType: 'Village',
           entityId: id,
           villageId: id,
-          before: snapshot ? auditSnapshot(serializeVillage(snapshot)) : null,
+          before: snapshot ? { ...auditSnapshot(serializeVillage(snapshot)), cascaded } : { cascaded },
         },
         transaction,
       );
