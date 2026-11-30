@@ -1,6 +1,6 @@
 import { Router } from 'express';
 import * as heritageController from '../controllers/heritage.controller';
-import { requireWriteAccess } from '../middleware/require-actor';
+import { requireEditor } from '../middleware/access-policy';
 import { validateRequest } from '../middleware/validate-request';
 import { asyncHandler } from '../utils/async-handler';
 import {
@@ -12,7 +12,7 @@ export const heritageRouter = Router();
 
 heritageRouter.post(
   '/',
-  requireWriteAccess,
+  requireEditor,
   validateRequest(createHeritageItemSchema),
   asyncHandler(heritageController.createHeritageItem),
 );

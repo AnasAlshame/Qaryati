@@ -7,13 +7,11 @@ jest.mock('../src/services/landmark.service', () => ({ landmarkService: mockLand
 const request = require('supertest');
 const { app } = require('../src/app');
 const { NotFoundError } = require('../src/errors/app-error');
-const { FIXTURE_ACTOR, withActor } = require('./helpers/authenticated-app');
+const { bearer, actorOf, TEST_USERS } = require('./helpers/auth');
 
-const TRUSTED_ACTOR = { id: FIXTURE_ACTOR.id, role: FIXTURE_ACTOR.role };
+const TRUSTED_ACTOR = actorOf('EDITOR');
 
-const villageId = '11111111-1111-4111-8111-111111111111';
-const authedApp = withActor(app);
-const pagination = { page: 1, limit: 20, totalItems: 0, totalPages: 0 };
+const villageId = '11111111-1111-4111-8111-111111111111';const pagination = { page: 1, limit: 20, totalItems: 0, totalPages: 0 };
 
 const expectValidationError = (response, path) => {
   expect(response.status).toBe(400);
@@ -43,10 +41,7 @@ describe('write endpoints require a trusted actor', () => {
   it.each([
     ['/api/v1/heritage', { villageId, category: 'FOOD', name: 'Fixture dish' }],
     ['/api/v1/landmarks', { villageId, type: 'SPRING', name: 'Fixture spring' }],
-  ])('POST %s returns 403 for a VIEWER', async (path, body) => {
-    const viewerApp = withActor(app, { ...FIXTURE_ACTOR, role: 'VIEWER' });
-
-    const response = await request(viewerApp).post(path).send(body);
+  ])('POST %s returns 403 for a VIEWER', async (path, body) => {    const response = await request(app).post(path).set('Authorization', bearer('VIEWER')).send(body);
 
     expect(response.status).toBe(403);
     expect(response.body.error.code).toBe('FORBIDDEN');
@@ -66,7 +61,7 @@ describe('POST /api/v1/heritage', () => {
       sources: [{ title: 'Fixture survey', year: 1990 }],
     };
 
-    const response = await request(authedApp).post('/api/v1/heritage').send(body);
+    const response = await request(app).post('/api/v1/heritage').set('Authorization', bearer('EDITOR')).send(body);
 
     expect(response.status).toBe(201);
     expect(response.body).toEqual({ success: true, data: { id: 'heritage-1' } });
@@ -81,7 +76,7 @@ describe('POST /api/v1/heritage', () => {
     ['a client-supplied actor', { villageId, category: 'FOOD', name: 'x', actorId: 'someone' }, undefined],
     ['a source without title', { villageId, category: 'FOOD', name: 'x', sources: [{}] }, 'body.sources.0.title'],
   ])('rejects %s', async (_label, body, path) => {
-    const response = await request(authedApp).post('/api/v1/heritage').send(body);
+    const response = await request(app).post('/api/v1/heritage').set('Authorization', bearer('EDITOR')).send(body);
 
     expectValidationError(response, path);
     expect(mockHeritageService.create).not.toHaveBeenCalled();
@@ -137,7 +132,7 @@ describe('POST /api/v1/landmarks', () => {
       coordinates: { latitude: 31.9, longitude: 35.2 },
     };
 
-    const response = await request(authedApp).post('/api/v1/landmarks').send(body);
+    const response = await request(app).post('/api/v1/landmarks').set('Authorization', bearer('EDITOR')).send(body);
 
     expect(response.status).toBe(201);
     expect(mockLandmarkService.create).toHaveBeenCalledWith(body, TRUSTED_ACTOR);
@@ -150,7 +145,7 @@ describe('POST /api/v1/landmarks', () => {
     ['a missing longitude', { villageId, type: 'SPRING', name: 'x', coordinates: { latitude: 31 } }, 'body.coordinates.longitude'],
     ['string coordinates', { villageId, type: 'SPRING', name: 'x', coordinates: { latitude: '31', longitude: '35' } }, 'body.coordinates.latitude'],
   ])('rejects %s', async (_label, body, path) => {
-    const response = await request(authedApp).post('/api/v1/landmarks').send(body);
+    const response = await request(app).post('/api/v1/landmarks').set('Authorization', bearer('EDITOR')).send(body);
 
     expectValidationError(response, path);
     expect(mockLandmarkService.create).not.toHaveBeenCalled();

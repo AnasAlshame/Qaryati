@@ -78,7 +78,13 @@ paths:
           application/json:
             schema:
               $ref: '#/components/schemas/CreateVillageRequest'
+      security:
+        - bearerAuth: []
       responses:
+        '401':
+          $ref: '#/components/responses/UnauthorizedError'
+        '403':
+          $ref: '#/components/responses/ForbiddenError'
         '201':
           description: Village created successfully
           content:
@@ -201,7 +207,13 @@ paths:
           application/json:
             schema:
               $ref: '#/components/schemas/UpdateVillageRequest'
+      security:
+        - bearerAuth: []
       responses:
+        '401':
+          $ref: '#/components/responses/UnauthorizedError'
+        '403':
+          $ref: '#/components/responses/ForbiddenError'
         '200':
           description: Village updated successfully
           content:
@@ -220,7 +232,7 @@ paths:
       tags:
         - Villages
       summary: Delete village by ID
-      description: Deletes an existing village entity and cascades deletion to owned secondary name records.
+      description: Deletes an existing village entity and cascades deletion to owned secondary name records and every other module record for it. Requires the ADMIN role.
       parameters:
         - name: id
           in: path
@@ -229,7 +241,13 @@ paths:
           schema:
             type: string
             format: uuid
+      security:
+        - bearerAuth: []
       responses:
+        '401':
+          $ref: '#/components/responses/UnauthorizedError'
+        '403':
+          $ref: '#/components/responses/ForbiddenError'
         '204':
           description: Village deleted successfully (no response body)
         '400':
@@ -295,7 +313,13 @@ paths:
           application/json:
             schema:
               $ref: '#/components/schemas/CreateVillageNameRequest'
+      security:
+        - bearerAuth: []
       responses:
+        '401':
+          $ref: '#/components/responses/UnauthorizedError'
+        '403':
+          $ref: '#/components/responses/ForbiddenError'
         '201':
           description: Name created successfully
           content:
@@ -346,7 +370,13 @@ paths:
           application/json:
             schema:
               $ref: '#/components/schemas/UpdateVillageNameRequest'
+      security:
+        - bearerAuth: []
       responses:
+        '401':
+          $ref: '#/components/responses/UnauthorizedError'
+        '403':
+          $ref: '#/components/responses/ForbiddenError'
         '200':
           description: Village name updated successfully
           content:
@@ -390,7 +420,13 @@ paths:
           schema:
             type: string
             format: uuid
+      security:
+        - bearerAuth: []
       responses:
+        '401':
+          $ref: '#/components/responses/UnauthorizedError'
+        '403':
+          $ref: '#/components/responses/ForbiddenError'
         '204':
           description: Village name deleted successfully (no response body)
         '400':
@@ -399,6 +435,12 @@ paths:
           $ref: '#/components/responses/NotFoundError'
 
 components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+      description: HS256 access token from POST /api/v1/auth/login (15-minute lifetime).
   schemas:
     CreateVillageRequest:
       type: object
@@ -697,6 +739,25 @@ components:
         - error
 
   responses:
+    UnauthorizedError:
+      description: Missing, malformed, expired or forged bearer token, or an unknown or inactive account. Every cause returns the same body.
+      headers:
+        WWW-Authenticate:
+          schema:
+            type: string
+          example: Bearer realm="qaryati-api"
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+
+    ForbiddenError:
+      description: Authenticated, but the role is not allowed. Writes need ADMIN or EDITOR; deleting a village needs ADMIN.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+
     ValidationError:
       description: Invalid query, path parameter, or request body payload
       content:

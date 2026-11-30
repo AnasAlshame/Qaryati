@@ -1,4 +1,9 @@
 const request = require('supertest');
+const { createSession } = require('./helpers/auth-session');
+// Real users in the test database, created in beforeAll; requests carry genuine signed JWTs.
+let editor;
+let admin;
+let viewer;
 const { app } = require('../../src/app');
 const {
   sequelize,
@@ -15,6 +20,7 @@ const governorateId = '22222222-2222-4222-8222-222222222222';
 const createVillage = async (overrides = {}) => {
   const response = await request(app)
     .post('/api/v1/villages')
+    .set('Authorization', editor.auth)
     .send({
       currentNameAr: 'سبسطية',
       currentNameEn: 'Sebastia',
@@ -29,6 +35,12 @@ describe('Village Names Integration & Edge Cases', () => {
   beforeAll(async () => {
     initializeModels(sequelize);
     await connectDatabase();
+  });
+
+  beforeAll(async () => {
+    editor = await createSession('EDITOR');
+    admin = await createSession('ADMIN');
+    viewer = await createSession('VIEWER');
   });
 
   beforeEach(async () => {
@@ -52,6 +64,7 @@ describe('Village Names Integration & Edge Cases', () => {
     // 1. Add historical name
     const createRes = await request(app)
       .post(`/api/v1/villages/${village.id}/names`)
+      .set('Authorization', editor.auth)
       .send({
         name: 'السامرة',
         language: 'ar',
@@ -70,6 +83,7 @@ describe('Village Names Integration & Edge Cases', () => {
     // 3. Update manageable name (PATCH)
     const updateRes = await request(app)
       .patch(`/api/v1/villages/${village.id}/names/${nameId}`)
+      .set('Authorization', editor.auth)
       .send({
         name: 'شومرون',
       });
@@ -77,7 +91,7 @@ describe('Village Names Integration & Edge Cases', () => {
     expect(updateRes.body.data.name).toBe('شومرون');
 
     // 4. Delete manageable name
-    const deleteRes = await request(app).delete(`/api/v1/villages/${village.id}/names/${nameId}`);
+    const deleteRes = await request(app).delete(`/api/v1/villages/${village.id}/names/${nameId}`).set('Authorization', editor.auth);
     expect(deleteRes.status).toBe(204);
 
     // 5. Verify deletion
@@ -91,6 +105,7 @@ describe('Village Names Integration & Edge Cases', () => {
 
     const first = await request(app)
       .post(`/api/v1/villages/${village.id}/names`)
+      .set('Authorization', editor.auth)
       .send({
         name: 'Samaria',
         language: 'en',
@@ -100,6 +115,7 @@ describe('Village Names Integration & Edge Cases', () => {
 
     const duplicate = await request(app)
       .post(`/api/v1/villages/${village.id}/names`)
+      .set('Authorization', editor.auth)
       .send({
         name: 'samaria', // lower case check
         language: 'en',
@@ -119,6 +135,7 @@ describe('Village Names Integration & Edge Cases', () => {
 
     const v1 = await request(app)
       .post('/api/v1/villages')
+      .set('Authorization', editor.auth)
       .send({
         currentNameAr: 'طيبة',
         governorateId,
@@ -127,6 +144,7 @@ describe('Village Names Integration & Edge Cases', () => {
 
     const v2 = await request(app)
       .post('/api/v1/villages')
+      .set('Authorization', editor.auth)
       .send({
         currentNameAr: 'طيبة',
         governorateId: secondGovId,

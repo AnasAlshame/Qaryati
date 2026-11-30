@@ -1,4 +1,5 @@
 const request = require('supertest');
+const { bearer } = require('./helpers/auth');
 const { UniqueConstraintError } = require('sequelize');
 const { app } = require('../src/app');
 const { populationRepository } = require('../src/repositories/population.repository');
@@ -22,14 +23,14 @@ describe('Population HTTP API', () => {
 
   it('creates a population record', async () => {
     jest.spyOn(populationRepository, 'create').mockResolvedValue({ ...input, id });
-    const response = await request(app).post(base).send(input);
+    const response = await request(app).post(base).set('Authorization', bearer()).send(input);
     expect(response.status).toBe(201);
     expect(response.body).toEqual({ success: true, data: { ...input, id } });
   });
 
   it.each([{ year: 0 }, { year: 1.5 }, { population: -1 }, { population: 2_147_483_648 }])
     ('rejects out-of-range or non-integer input %#', async (changes) => {
-      const response = await request(app).post(base).send({ ...input, ...changes });
+      const response = await request(app).post(base).set('Authorization', bearer()).send({ ...input, ...changes });
       expect(response.status).toBe(400);
       expect(response.body.error.code).toBe('VALIDATION_ERROR');
     });
@@ -39,7 +40,7 @@ describe('Population HTTP API', () => {
     [sourceRepository, 'findById', 'SOURCE_NOT_FOUND'],
   ])('returns 404 for a missing linked entity %#', async (repository, method, code) => {
     repository[method].mockResolvedValue(null);
-    const response = await request(app).post(base).send(input);
+    const response = await request(app).post(base).set('Authorization', bearer()).send(input);
     expect(response.status).toBe(404);
     expect(response.body.error.code).toBe(code);
   });
@@ -65,20 +66,20 @@ describe('Population HTTP API', () => {
     jest.spyOn(populationRepository, 'findById').mockResolvedValue({ id });
     const replace = jest.spyOn(populationRepository, 'replace')
       .mockResolvedValue({ id, ...replacement });
-    const response = await request(app).put(`${base}/${id}`).send(replacement);
+    const response = await request(app).put(`${base}/${id}`).set('Authorization', bearer()).send(replacement);
     expect(response.status).toBe(200);
     expect(replace).toHaveBeenCalledWith(id, replacement);
     expect(response.body.data).toEqual({ id, ...replacement });
   });
 
   it('requires every field for PUT', async () => {
-    const response = await request(app).put(`${base}/${id}`).send({ year: 1931 });
+    const response = await request(app).put(`${base}/${id}`).set('Authorization', bearer()).send({ year: 1931 });
     expect(response.status).toBe(400);
   });
 
   it.each([[1, 204], [0, 404]])('maps a delete affecting %i rows to %i', async (count, status) => {
     jest.spyOn(populationRepository, 'delete').mockResolvedValue(count);
-    const response = await request(app).delete(`${base}/${id}`);
+    const response = await request(app).delete(`${base}/${id}`).set('Authorization', bearer());
     expect(response.status).toBe(status);
     if (status === 204) expect(response.text).toBe('');
     else expect(response.body.error.code).toBe('POPULATION_RECORD_NOT_FOUND');
@@ -89,7 +90,7 @@ describe('Population HTTP API', () => {
       constraint: 'population_records_village_year_source_unique',
     });
     jest.spyOn(populationRepository, 'create').mockRejectedValue(new UniqueConstraintError({ parent }));
-    const response = await request(app).post(base).send(input);
+    const response = await request(app).post(base).set('Authorization', bearer()).send(input);
     expect(response.status).toBe(409);
     expect(response.body.error.code).toBe('POPULATION_RECORD_ALREADY_EXISTS');
   });

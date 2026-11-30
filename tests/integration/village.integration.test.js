@@ -1,4 +1,9 @@
 const request = require('supertest');
+const { createSession } = require('./helpers/auth-session');
+// Real users in the test database, created in beforeAll; requests carry genuine signed JWTs.
+let editor;
+let admin;
+let viewer;
 const { app } = require('../../src/app');
 const {
   sequelize,
@@ -16,6 +21,7 @@ const governorateTwoId = '44444444-4444-4444-8444-444444444444';
 const createVillage = async (overrides = {}) => {
   const response = await request(app)
     .post('/api/v1/villages')
+    .set('Authorization', editor.auth)
     .send({
       currentNameAr: 'بيرزيت',
       currentNameEn: 'Birzeit',
@@ -31,6 +37,12 @@ describe('Village Core integration', () => {
   beforeAll(async () => {
     initializeModels(sequelize);
     await connectDatabase();
+  });
+
+  beforeAll(async () => {
+    editor = await createSession('EDITOR');
+    admin = await createSession('ADMIN');
+    viewer = await createSession('VIEWER');
   });
 
   beforeEach(async () => {
@@ -56,7 +68,7 @@ describe('Village Core integration', () => {
   });
 
   it('creates a village successfully', async () => {
-    const response = await request(app).post('/api/v1/villages').send({
+    const response = await request(app).post('/api/v1/villages').set('Authorization', editor.auth).send({
       currentNameAr: 'بيرزيت',
       currentNameEn: 'Birzeit',
       nameOrigin: 'اسم كنعاني قديم',
@@ -76,7 +88,7 @@ describe('Village Core integration', () => {
   });
 
   it('returns validation errors for invalid create requests', async () => {
-    const response = await request(app).post('/api/v1/villages').send({
+    const response = await request(app).post('/api/v1/villages').set('Authorization', editor.auth).send({
       currentNameAr: 'Birzeit',
       governorateId: 'not-a-uuid',
     });
@@ -113,6 +125,7 @@ describe('Village Core integration', () => {
 
     const response = await request(app)
       .patch(`/api/v1/villages/${village.id}`)
+      .set('Authorization', editor.auth)
       .send({ currentNameEn: 'Bir Zayt', nameOrigin: 'Updated origin' });
 
     expect(response.status).toBe(200);
@@ -126,7 +139,7 @@ describe('Village Core integration', () => {
   it('deletes a village', async () => {
     const village = await createVillage();
 
-    const deleted = await request(app).delete(`/api/v1/villages/${village.id}`);
+    const deleted = await request(app).delete(`/api/v1/villages/${village.id}`).set('Authorization', admin.auth);
     const fetched = await request(app).get(`/api/v1/villages/${village.id}`);
 
     expect(deleted.status).toBe(204);
@@ -211,6 +224,7 @@ describe('Village Core integration', () => {
     const village = await createVillage();
     const addedName = await request(app)
       .post(`/api/v1/villages/${village.id}/names`)
+      .set('Authorization', editor.auth)
       .send({ name, language: 'en', type });
     expect(addedName.status).toBe(201);
 
@@ -232,11 +246,13 @@ describe('Village Core integration', () => {
     // Add a FORMER name
     await request(app)
       .post(`/api/v1/villages/${village.id}/names`)
+      .set('Authorization', editor.auth)
       .send({ name: 'الاسم القديم البائد', language: 'ar', type: 'FORMER' });
 
     // Add another name that also shares a common substring
     await request(app)
       .post(`/api/v1/villages/${village.id}/names`)
+      .set('Authorization', editor.auth)
       .send({ name: 'الاسم البديل القديم', language: 'ar', type: 'ALTERNATIVE' });
 
     // Search for 'القديم' with governorate filter
@@ -287,7 +303,7 @@ describe('Village Core integration', () => {
   it('handles duplicate villages', async () => {
     await createVillage();
 
-    const response = await request(app).post('/api/v1/villages').send({
+    const response = await request(app).post('/api/v1/villages').set('Authorization', editor.auth).send({
       currentNameAr: 'بيرزيت',
       currentNameEn: 'Different English Name',
       governorateId: governorateOneId,

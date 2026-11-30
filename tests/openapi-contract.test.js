@@ -157,12 +157,25 @@ describe('OpenAPI 3.1 Specification Standards-Compliant Parser & Contract Verifi
     expect(schemas.ErrorResponse.properties.error.$ref).toBe('#/components/schemas/ErrorObject');
   });
 
-  it('does not falsely document future authentication as currently active on Person 1 routes', () => {
-    // Person 5 owns auth; Person 1 routes are currently public foundation endpoints
+  it('documents bearer security exactly where the permission matrix requires authentication', () => {
+    const { PERMISSION_MATRIX } = require('./helpers/permission-matrix');
+    expect(parsedDoc.components.securitySchemes.bearerAuth).toMatchObject({
+      type: 'http',
+      scheme: 'bearer',
+      bearerFormat: 'JWT',
+    });
     for (const [pathKey, pathItem] of Object.entries(parsedDoc.paths)) {
-      for (const method of ['get', 'post', 'patch', 'delete']) {
-        if (pathItem[method]) {
+      for (const method of ['get', 'post', 'put', 'patch', 'delete']) {
+        if (!pathItem[method]) continue;
+        const route = pathKey.replace(/^\/api\/v1/, '').replace(/\{(\w+)\}/g, ':$1');
+        const policy = PERMISSION_MATRIX[`${method.toUpperCase()} ${route}`];
+        expect(policy).toBeDefined();
+        if (policy === 'PUBLIC') {
           expect(pathItem[method].security).toBeUndefined();
+        } else {
+          expect(pathItem[method].security).toEqual([{ bearerAuth: [] }]);
+          expect(pathItem[method].responses['401'].$ref).toBe('#/components/responses/UnauthorizedError');
+          expect(pathItem[method].responses['403'].$ref).toBe('#/components/responses/ForbiddenError');
         }
       }
     }

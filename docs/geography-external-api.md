@@ -139,7 +139,8 @@ geocoding service.
 
 - The `POST` path is `/api/v1/nearby-places/:villageId` (the village is in the path), which
   differs from the task table's `POST /api/v1/nearby-places`.
-- Authentication, roles and audit logging are not applied to these endpoints in this branch.
-  They belong to the security work and must be added once it is merged.
+- Writes (`PUT /geography`, nearby-place `POST`/`PATCH`/`DELETE`) and geocoder suggestions need an
+  EDITOR or ADMIN bearer token (see [SECURITY_ACCESS_CONTROL.md](SECURITY_ACCESS_CONTROL.md)). Reads are
+  public. Audit logging is not yet applied to these endpoints.
 - The cache and the throttle are per process (in memory). Running several instances would
   multiply the request rate to the provider.

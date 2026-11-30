@@ -1,6 +1,11 @@
 const { randomUUID } = require('node:crypto');
 const { UniqueConstraintError } = require('sequelize');
 const request = require('supertest');
+const { createSession } = require('./helpers/auth-session');
+// Real users in the test database, created in beforeAll; requests carry genuine signed JWTs.
+let editor;
+let admin;
+let viewer;
 const { app } = require('../../src/app');
 const { sequelize, connectDatabase, disconnectDatabase } = require('../../src/config/database');
 const { Governorate, PopulationRecord, Source, Village, initializeModels } = require('../../src/models');
@@ -12,12 +17,18 @@ describe('Population PostgreSQL integration', () => {
     initializeModels(sequelize);
     await connectDatabase();
   });
+  beforeAll(async () => {
+    editor = await createSession('EDITOR');
+    admin = await createSession('ADMIN');
+    viewer = await createSession('VIEWER');
+  });
+
   afterAll(disconnectDatabase);
 
   it('rejects concurrent copies of an identical citation, including long references', async () => {
     const title = `Duplicate citation ${randomUUID()}`;
     const reference = Array.from({ length: 128 }, () => randomUUID()).join(' ');
-    const addSource = (body) => request(app).post('/api/v1/sources').send(body);
+    const addSource = (body) => request(app).post('/api/v1/sources').set('Authorization', editor.auth).send(body);
 
     try {
       const attempts = await Promise.all([
@@ -44,7 +55,7 @@ describe('Population PostgreSQL integration', () => {
       const village = await Village.create({ governorateId: governorate.id });
       const sources = [];
       for (const title of titles) {
-        const response = await request(app).post('/api/v1/sources')
+        const response = await request(app).post('/api/v1/sources').set('Authorization', editor.auth)
           .send({ title, reference: 'Archive holdings' }).expect(201);
         sources.push(response.body.data);
       }
@@ -55,7 +66,7 @@ describe('Population PostgreSQL integration', () => {
       const fetchHistory = () => request(app).get(`${base}/${village.id}`).expect(200);
       expect((await fetchHistory()).body.data).toEqual([]);
 
-      const add = (body) => request(app).post(base).send(body);
+      const add = (body) => request(app).post(base).set('Authorization', editor.auth).send(body);
       const earlyInput = { villageId: village.id, sourceId: sources[0].id, year: 1922, population: 750 };
       const later = (await add({ ...earlyInput, year: 1945, population: 900 }).expect(201)).body.data;
       const attempts = await Promise.all([add(earlyInput), add(earlyInput)]);
@@ -77,12 +88,12 @@ describe('Population PostgreSQL integration', () => {
       await expect(Source.destroy({ where: { id: sources[0].id } }))
         .rejects.toMatchObject({ name: 'SequelizeForeignKeyConstraintError' });
 
-      await request(app).put(`${base}/${later.id}`).send(earlyInput).expect(409);
+      await request(app).put(`${base}/${later.id}`).set('Authorization', editor.auth).send(earlyInput).expect(409);
       const replacement = { ...earlyInput, year: 1931, population: 800 };
-      const updated = await request(app).put(`${base}/${later.id}`).send(replacement).expect(200);
+      const updated = await request(app).put(`${base}/${later.id}`).set('Authorization', editor.auth).send(replacement).expect(200);
       expect(updated.body.data).toMatchObject({ id: later.id, ...replacement });
-      await request(app).delete(`${base}/${early.id}`).expect(204);
-      await request(app).delete(`${base}/${early.id}`).expect(404);
+      await request(app).delete(`${base}/${early.id}`).set('Authorization', editor.auth).expect(204);
+      await request(app).delete(`${base}/${early.id}`).set('Authorization', editor.auth).expect(404);
       expect((await fetchHistory()).body.data.map(({ year }) => year)).toEqual([1922, 1931]);
 
       await village.destroy();

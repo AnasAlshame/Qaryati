@@ -1,4 +1,9 @@
 const request = require('supertest');
+const { createSession } = require('./helpers/auth-session');
+// Real users in the test database, created in beforeAll; requests carry genuine signed JWTs.
+let editor;
+let admin;
+let viewer;
 const { app } = require('../../src/app');
 const {
   sequelize,
@@ -11,29 +16,30 @@ const {
   HistoricalEvent,
   HistoricalOverview,
 } = require('../../src/models');
-const { withActor } = require('../helpers/authenticated-app');
 
 // Clearly identified fixtures; this suite runs only against DB_TEST_NAME.
 const FIXTURE_GOVERNORATE_ID = '55555555-5555-4555-8555-555555555555';
 const MISSING_VILLAGE_ID = '99999999-9999-4999-8999-999999999999';
-const authedApp = withActor(app);
 
 const createFixtureVillage = async (currentNameAr) => {
   const response = await request(app)
     .post('/api/v1/villages')
+    .set('Authorization', editor.auth)
     .send({ currentNameAr, governorateId: FIXTURE_GOVERNORATE_ID });
   expect(response.status).toBe(201);
   return response.body.data.id;
 };
 
 const postOverview = (villageId, body = {}) =>
-  request(authedApp)
+  request(app)
     .post('/api/v1/history')
+    .set('Authorization', editor.auth)
     .send({ entryType: 'OVERVIEW', villageId, summary: 'Fixture overview', ...body });
 
 const postEvent = (villageId, body = {}) =>
-  request(authedApp)
+  request(app)
     .post('/api/v1/history')
+    .set('Authorization', editor.auth)
     .send({
       entryType: 'EVENT',
       villageId,
@@ -49,6 +55,12 @@ describe('Village history integration', () => {
   beforeAll(async () => {
     initializeModels(sequelize);
     await connectDatabase();
+  });
+
+  beforeAll(async () => {
+    editor = await createSession('EDITOR');
+    admin = await createSession('ADMIN');
+    viewer = await createSession('VIEWER');
   });
 
   beforeEach(async () => {
@@ -228,7 +240,7 @@ describe('Village history integration', () => {
 
     it('rejects unauthenticated writes without changing data', async () => {
       const response = await request(app)
-        .post('/api/v1/history')
+        .post('/api/v1/history')
         .send({ entryType: 'EVENT', villageId: villageA, title: 'x', startDate: { year: 1948 } });
 
       expect(response.status).toBe(401);
@@ -239,7 +251,7 @@ describe('Village history integration', () => {
       await postOverview(villageA);
       await postEvent(villageA);
 
-      const deleted = await request(app).delete(`/api/v1/villages/${villageA}`);
+      const deleted = await request(app).delete(`/api/v1/villages/${villageA}`).set('Authorization', admin.auth);
 
       expect(deleted.status).toBe(204);
       expect(await HistoricalOverview.count()).toBe(0);

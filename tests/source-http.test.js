@@ -1,4 +1,5 @@
 const request = require('supertest');
+const { bearer } = require('./helpers/auth');
 const { app } = require('../src/app');
 const { sourceRepository } = require('../src/repositories/source.repository');
 
@@ -10,19 +11,19 @@ describe('Sources HTTP API', () => {
     { title: 'Print census', url: null, reference: 'Archive 1922' },
   ])('creates $title', async (input) => {
     jest.spyOn(sourceRepository, 'create').mockResolvedValue({ ...input, id: 'source-id' });
-    const response = await request(app).post('/api/v1/sources').send(input);
+    const response = await request(app).post('/api/v1/sources').set('Authorization', bearer()).send(input);
     expect(response.status).toBe(201);
     expect(response.body).toEqual({ success: true, data: { ...input, id: 'source-id' } });
   });
 
   it('rejects a source without a citation', async () => {
-    const response = await request(app).post('/api/v1/sources').send({ title: 'Census' });
+    const response = await request(app).post('/api/v1/sources').set('Authorization', bearer()).send({ title: 'Census' });
     expect(response.status).toBe(400);
     expect(response.body.error.code).toBe('VALIDATION_ERROR');
   });
 
   it('returns a structured validation error for a non-web citation URL', async () => {
-    const response = await request(app).post('/api/v1/sources')
+    const response = await request(app).post('/api/v1/sources').set('Authorization', bearer())
       .send({ title: 'Census', url: 'mailto:archive@example.com' }).expect(400);
     expect(response.body.error).toMatchObject({
       code: 'VALIDATION_ERROR',
@@ -44,7 +45,7 @@ describe('Sources HTTP API', () => {
     ['url', 'https://example.com/census\u0000page'],
   ])('rejects a NUL character in %s before saving', async (field, value) => {
     const create = jest.spyOn(sourceRepository, 'create').mockResolvedValue({});
-    const response = await request(app).post('/api/v1/sources')
+    const response = await request(app).post('/api/v1/sources').set('Authorization', bearer())
       .send({ title: 'Census', reference: 'Archive 1922', [field]: value })
       .expect(400);
 

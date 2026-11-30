@@ -50,5 +50,8 @@ export const errorHandler: ErrorRequestHandler = (error: DatabaseError, req, res
   };
 
   if (isAppError && error.details !== undefined) payload.error.details = error.details;
+  // RFC 6750 §3: tell the client which scheme to use. All 401 causes (missing, malformed,
+  // expired or forged token, unknown or inactive user) share one response, so nothing leaks.
+  if (statusCode === 401) res.setHeader('WWW-Authenticate', 'Bearer realm="qaryati-api"');
   res.status(statusCode).json(payload);
 };

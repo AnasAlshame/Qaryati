@@ -5,13 +5,11 @@ jest.mock('../src/services/history.service', () => ({ historyService: mockHistor
 const request = require('supertest');
 const { app } = require('../src/app');
 const { ConflictError, NotFoundError } = require('../src/errors/app-error');
-const { FIXTURE_ACTOR, withActor } = require('./helpers/authenticated-app');
+const { bearer, actorOf, TEST_USERS } = require('./helpers/auth');
 
-const TRUSTED_ACTOR = { id: FIXTURE_ACTOR.id, role: FIXTURE_ACTOR.role };
+const TRUSTED_ACTOR = actorOf('EDITOR');
 
-const villageId = '11111111-1111-4111-8111-111111111111';
-const authedApp = withActor(app);
-
+const villageId = '11111111-1111-4111-8111-111111111111';
 const validEvent = {
   entryType: 'EVENT',
   villageId,
@@ -31,19 +29,13 @@ describe('POST /api/v1/history authentication', () => {
     expect(mockHistoryService.create).not.toHaveBeenCalled();
   });
 
-  it('returns 401 for an inactive account', async () => {
-    const inactiveApp = withActor(app, { ...FIXTURE_ACTOR, isActive: false });
-
-    const response = await request(inactiveApp).post('/api/v1/history').send(validEvent);
+  it('returns 401 for an inactive account', async () => {    const response = await request(app).post('/api/v1/history').set('Authorization', bearer('INACTIVE_EDITOR')).send(validEvent);
 
     expect(response.status).toBe(401);
     expect(mockHistoryService.create).not.toHaveBeenCalled();
   });
 
-  it('returns 403 for a VIEWER and never reaches the service', async () => {
-    const viewerApp = withActor(app, { ...FIXTURE_ACTOR, role: 'VIEWER' });
-
-    const response = await request(viewerApp).post('/api/v1/history').send(validEvent);
+  it('returns 403 for a VIEWER and never reaches the service', async () => {    const response = await request(app).post('/api/v1/history').set('Authorization', bearer('VIEWER')).send(validEvent);
 
     expect(response.status).toBe(403);
     expect(response.body).toEqual({
@@ -54,14 +46,11 @@ describe('POST /api/v1/history authentication', () => {
   });
 
   it('allows an ADMIN to write', async () => {
-    mockHistoryService.create.mockResolvedValue({ entryType: 'EVENT', id: 'event-1' });
-    const adminApp = withActor(app, { ...FIXTURE_ACTOR, id: 'fixture-admin-0001', role: 'ADMIN' });
-
-    const response = await request(adminApp).post('/api/v1/history').send(validEvent);
+    mockHistoryService.create.mockResolvedValue({ entryType: 'EVENT', id: 'event-1' });    const response = await request(app).post('/api/v1/history').set('Authorization', bearer('ADMIN')).send(validEvent);
 
     expect(response.status).toBe(201);
     expect(mockHistoryService.create).toHaveBeenCalledWith(validEvent, {
-      id: 'fixture-admin-0001',
+      id: TEST_USERS.ADMIN.id,
       role: 'ADMIN',
     });
   });
@@ -78,8 +67,9 @@ describe('POST /api/v1/history authentication', () => {
   });
 
   it('does not accept a client-supplied actor in the body', async () => {
-    const response = await request(authedApp)
+    const response = await request(app)
       .post('/api/v1/history')
+      .set('Authorization', bearer('EDITOR'))
       .send({ ...validEvent, actorId: 'someone-else' });
 
     expect(response.status).toBe(400);
@@ -91,7 +81,7 @@ describe('POST /api/v1/history', () => {
   it('creates a timeline event and returns 201', async () => {
     mockHistoryService.create.mockResolvedValue({ entryType: 'EVENT', id: 'event-1' });
 
-    const response = await request(authedApp).post('/api/v1/history').send(validEvent);
+    const response = await request(app).post('/api/v1/history').set('Authorization', bearer('EDITOR')).send(validEvent);
 
     expect(response.status).toBe(201);
     expect(response.body).toEqual({ success: true, data: { entryType: 'EVENT', id: 'event-1' } });
@@ -101,7 +91,7 @@ describe('POST /api/v1/history', () => {
   it('creates an overview revision with trimmed text and sources', async () => {
     mockHistoryService.create.mockResolvedValue({ entryType: 'OVERVIEW', revision: 1 });
 
-    const response = await request(authedApp).post('/api/v1/history').send({
+    const response = await request(app).post('/api/v1/history').set('Authorization', bearer('EDITOR')).send({
       entryType: 'OVERVIEW',
       villageId,
       summary: '  Fixture overview  ',
@@ -152,7 +142,7 @@ describe('POST /api/v1/history', () => {
     ],
     ['overview without summary', { entryType: 'OVERVIEW', villageId }, 'summary'],
   ])('rejects %s with VALIDATION_ERROR', async (_label, body, path) => {
-    const response = await request(authedApp).post('/api/v1/history').send(body);
+    const response = await request(app).post('/api/v1/history').set('Authorization', bearer('EDITOR')).send(body);
 
     expect(response.status).toBe(400);
     expect(response.body.success).toBe(false);
@@ -169,8 +159,9 @@ describe('POST /api/v1/history', () => {
       }),
     );
 
-    const response = await request(authedApp)
+    const response = await request(app)
       .post('/api/v1/history')
+      .set('Authorization', bearer('EDITOR'))
       .send({ entryType: 'OVERVIEW', villageId, summary: 's', baseRevision: 1 });
 
     expect(response.status).toBe(409);

@@ -105,6 +105,7 @@ The integration suite clears Village Core tables in the test database. **Never p
 ## Module Documentation
 
 - History, heritage, landmarks, and the shared audit trail: [docs/history-heritage-landmarks.md](docs/history-heritage-landmarks.md). To record your own module's changes, see its "How teammates record their own changes" section.
+- Authentication, roles, the permission matrix, CORS and token policy: [docs/SECURITY_ACCESS_CONTROL.md](docs/SECURITY_ACCESS_CONTROL.md). Every new route must be added to that matrix (enforced by `tests/route-access-policy.test.js`).
 
 ## Git Workflow
 
