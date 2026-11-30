@@ -7,6 +7,8 @@ import { agriculturalProductRouter } from './agricultural-product.routes';
 import { authRouter } from './auth.routes';
 import { economyRouter } from './economy.routes';
 import { facilityRouter } from './facility.routes';
+import { sourceRouter } from './source.routes';
+import { populationRouter } from './population.routes';
 import { sendSuccess } from '../utils/api-response';
 
 export const apiRouter = Router();
@@ -33,3 +35,7 @@ apiRouter.use('/villages', villageRouter);
 apiRouter.use('/geography', geographyRouter);
 
 apiRouter.use('/nearby-places', nearbyPlaceRouter);
+
+apiRouter.use('/sources', sourceRouter);
+
+apiRouter.use('/population', populationRouter);

@@ -9,6 +9,8 @@ import { EconomicActivity } from './economic-activity.model';
 import { Facility } from './facility.model';
 import { Role } from './role.model';
 import { User } from './user.model';
+import { Source } from './source.model';
+import { PopulationRecord } from './population-record.model';
 
 export const initializeModels = (sequelize: Sequelize) => {
   if (!Governorate.sequelize) {
@@ -22,6 +24,8 @@ export const initializeModels = (sequelize: Sequelize) => {
     Facility.initModel(sequelize);
     Role.initModel(sequelize);
     User.initModel(sequelize);
+    Source.initModel(sequelize);
+    PopulationRecord.initModel(sequelize);
 
     Governorate.hasMany(Village, {
       as: 'villages',
@@ -141,6 +145,21 @@ export const initializeModels = (sequelize: Sequelize) => {
       onUpdate: 'CASCADE',
       onDelete: 'RESTRICT',
     });
+
+    const villageRelationship = {
+      foreignKey: 'villageId',
+      onUpdate: 'CASCADE',
+      onDelete: 'CASCADE',
+    };
+    const sourceRelationship = {
+      foreignKey: 'sourceId',
+      onUpdate: 'CASCADE',
+      onDelete: 'RESTRICT',
+    };
+    Village.hasMany(PopulationRecord, { ...villageRelationship, as: 'populationRecords' });
+    PopulationRecord.belongsTo(Village, { ...villageRelationship, as: 'village' });
+    Source.hasMany(PopulationRecord, { ...sourceRelationship, as: 'populationRecords' });
+    PopulationRecord.belongsTo(Source, { ...sourceRelationship, as: 'source' });
   }
 
   return {
@@ -154,6 +173,8 @@ export const initializeModels = (sequelize: Sequelize) => {
     Facility,
     Role,
     User,
+    Source,
+    PopulationRecord,
   };
 };
 
@@ -168,6 +189,8 @@ export {
   Facility,
   Role,
   User,
+  Source,
+  PopulationRecord,
 };
 
 export { VILLAGE_NAME_TYPES } from './village-name.model';
