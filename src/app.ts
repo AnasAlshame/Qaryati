@@ -1,5 +1,7 @@
 import express from 'express';
 import helmet from 'helmet';
+import { env } from './config/env';
+import { createCorsMiddleware } from './middleware/cors';
 import { errorHandler } from './middleware/error-handler';
 import { notFound } from './middleware/not-found';
 import { requestBodyErrorHandler } from './middleware/request-body-error';
@@ -22,6 +24,9 @@ app.use(
 );
 
 app.use(requestLogger);
+
+// Exact-origin allowlist from CORS_ALLOWED_ORIGINS. By default no cross-origin access is allowed.
+app.use(createCorsMiddleware(env.cors.allowedOrigins));
 
 // Restrict incoming request bodies to prevent excessive memory use.
 app.use(express.json({ limit: '1mb' }));

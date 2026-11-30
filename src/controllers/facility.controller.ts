@@ -1,4 +1,5 @@
-﻿import type { Request, Response } from 'express';
+import type { Request, Response } from 'express';
+import { getAuthenticatedActor } from '../middleware/require-actor';
 import {
   facilityService,
   type CreateFacilityInput,
@@ -37,6 +38,7 @@ export const createFacility = async (
 ) => {
   const facility = await facilityService.create(
     req.validated.body as CreateFacilityInput,
+    getAuthenticatedActor(req),
   );
 
   return sendSuccess(res, facility, {
@@ -51,6 +53,7 @@ export const updateFacility = async (
   const facility = await facilityService.update(
     req.validated.params.facilityId!,
     req.validated.body as UpdateFacilityInput,
+    getAuthenticatedActor(req),
   );
 
   return sendSuccess(res, facility);
@@ -62,6 +65,7 @@ export const deleteFacility = async (
 ) => {
   await facilityService.delete(
     req.validated.params.facilityId!,
+    getAuthenticatedActor(req),
   );
 
   return res.status(204).send();

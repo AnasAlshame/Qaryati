@@ -1,4 +1,5 @@
-﻿import type { Request, Response } from 'express';
+import type { Request, Response } from 'express';
+import { getAuthenticatedActor } from '../middleware/require-actor';
 import {
   economicActivityService,
   type CreateEconomicActivityInput,
@@ -40,6 +41,7 @@ export const createEconomicActivity = async (
   const activity = await economicActivityService.create(
     req.validated.params.villageId!,
     req.validated.body as CreateEconomicActivityInput,
+    getAuthenticatedActor(req),
   );
 
   return sendSuccess(res, activity, {
@@ -55,6 +57,7 @@ export const updateEconomicActivity = async (
     req.validated.params.villageId!,
     req.validated.params.activityId!,
     req.validated.body as UpdateEconomicActivityInput,
+    getAuthenticatedActor(req),
   );
 
   return sendSuccess(res, activity);
@@ -67,6 +70,7 @@ export const deleteEconomicActivity = async (
   await economicActivityService.delete(
     req.validated.params.villageId!,
     req.validated.params.activityId!,
+    getAuthenticatedActor(req),
   );
 
   return res.status(204).send();

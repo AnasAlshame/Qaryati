@@ -1,4 +1,4 @@
-﻿import type { Transaction } from 'sequelize';
+import type { Transaction } from 'sequelize';
 import { sequelize } from '../config/database';
 import {
   Facility,
@@ -9,6 +9,7 @@ import type { FacilityCategory } from '../models';
 
 interface QueryOptions {
   transaction?: Transaction;
+  lock?: Transaction['LOCK'][keyof Transaction['LOCK']];
 }
 
 interface FacilityPageOptions {

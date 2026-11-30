@@ -1,5 +1,7 @@
 # Population history performance
 
+> Re-verified on the integrated system on 2026-11-30, together with the mandatory authenticated write scenario: see [PERFORMANCE.md](PERFORMANCE.md).
+
 ## Reproduce the benchmark
 
 Use a disposable PostgreSQL test database. Set `NODE_ENV=test` in your shell and supply `DB_TEST_NAME` and the test connection variables in your shell or your local `.env.test`. The test database must differ from `DB_NAME`. Run these commands from the repository root after installing the project's pinned dependencies.

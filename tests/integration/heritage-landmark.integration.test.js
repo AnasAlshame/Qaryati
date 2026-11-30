@@ -1,4 +1,9 @@
 const request = require('supertest');
+const { createSession } = require('./helpers/auth-session');
+// Real users in the test database, created in beforeAll; requests carry genuine signed JWTs.
+let editor;
+let admin;
+let viewer;
 const { app } = require('../../src/app');
 const {
   sequelize,
@@ -11,29 +16,30 @@ const {
   HeritageItem,
   Landmark,
 } = require('../../src/models');
-const { withActor } = require('../helpers/authenticated-app');
 
 // Clearly identified fixtures; this suite runs only against DB_TEST_NAME.
 const FIXTURE_GOVERNORATE_ID = '66666666-6666-4666-8666-666666666666';
 const MISSING_VILLAGE_ID = '99999999-9999-4999-8999-999999999999';
-const authedApp = withActor(app);
 
 const createFixtureVillage = async (currentNameAr) => {
   const response = await request(app)
     .post('/api/v1/villages')
+    .set('Authorization', editor.auth)
     .send({ currentNameAr, governorateId: FIXTURE_GOVERNORATE_ID });
   expect(response.status).toBe(201);
   return response.body.data.id;
 };
 
 const postHeritage = (villageId, body = {}) =>
-  request(authedApp)
+  request(app)
     .post('/api/v1/heritage')
+    .set('Authorization', editor.auth)
     .send({ villageId, category: 'CRAFT', name: 'Fixture embroidery', ...body });
 
 const postLandmark = (villageId, body = {}) =>
-  request(authedApp)
+  request(app)
     .post('/api/v1/landmarks')
+    .set('Authorization', editor.auth)
     .send({ villageId, type: 'SPRING', name: 'Fixture spring', ...body });
 
 describe('Heritage and landmarks integration', () => {
@@ -43,6 +49,12 @@ describe('Heritage and landmarks integration', () => {
   beforeAll(async () => {
     initializeModels(sequelize);
     await connectDatabase();
+  });
+
+  beforeAll(async () => {
+    editor = await createSession('EDITOR');
+    admin = await createSession('ADMIN');
+    viewer = await createSession('VIEWER');
   });
 
   beforeEach(async () => {
@@ -220,10 +232,10 @@ describe('Heritage and landmarks integration', () => {
 
     it('rejects unauthenticated writes without changing data', async () => {
       const heritage = await request(app)
-        .post('/api/v1/heritage')
+        .post('/api/v1/heritage')
         .send({ villageId: villageA, category: 'FOOD', name: 'Fixture dish' });
       const landmark = await request(app)
-        .post('/api/v1/landmarks')
+        .post('/api/v1/landmarks')
         .send({ villageId: villageA, type: 'SPRING', name: 'Fixture spring' });
 
       expect(heritage.status).toBe(401);
@@ -236,7 +248,7 @@ describe('Heritage and landmarks integration', () => {
       await postHeritage(villageA);
       await postLandmark(villageA);
 
-      const deleted = await request(app).delete(`/api/v1/villages/${villageA}`);
+      const deleted = await request(app).delete(`/api/v1/villages/${villageA}`).set('Authorization', admin.auth);
 
       expect(deleted.status).toBe(204);
       expect(await HeritageItem.count()).toBe(0);

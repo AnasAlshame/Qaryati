@@ -12,6 +12,7 @@ import { sequelize } from '../config/database';
 import {
   Governorate,
   initializeModels,
+  LocalAuthority,
   Village,
   VillageName,
   VILLAGE_NAME_TYPES,
@@ -48,6 +49,12 @@ export class VillageRepository {
         attributes: ['id', 'nameAr', 'nameEn'],
       },
       {
+        model: LocalAuthority,
+        as: 'localAuthority',
+        attributes: ['id', 'nameAr', 'nameEn', 'authorityType'],
+        required: false,
+      },
+      {
         model: VillageName,
         as: 'names',
         attributes: ['id', 'name', 'language', 'type', 'createdAt', 'updatedAt'],
@@ -60,17 +67,26 @@ export class VillageRepository {
     return Governorate.findByPk(id, options);
   }
 
+  findLocalAuthorityById(id: string, options: QueryOptions = {}) {
+    this.initializeModels();
+    return LocalAuthority.findByPk(id, options);
+  }
+
   async findPage({
     offset,
     limit,
     search,
     governorateId,
+    localAuthorityId,
     sort,
     order,
   }: PageOptions): Promise<{ rows: Village[]; count: number }> {
     this.initializeModels();
 
-    const villageWhere = governorateId ? { governorateId } : {};
+    const villageWhere = {
+      ...(governorateId ? { governorateId } : {}),
+      ...(localAuthorityId ? { localAuthorityId } : {}),
+    };
     // Treat user input as literal text, not as PostgreSQL LIKE wildcards.
     const searchPattern = search ? `%${search.replace(/[%_\\]/g, '\\$&')}%` : undefined;
     const searchInclude: Includeable[] = searchPattern
@@ -190,7 +206,7 @@ export class VillageRepository {
   }
 
   createVillage(
-    values: { governorateId: string; nameOrigin: string | null },
+    values: { governorateId: string; localAuthorityId: string | null; nameOrigin: string | null },
     options: QueryOptions = {},
   ) {
     this.initializeModels();
@@ -212,7 +228,7 @@ export class VillageRepository {
 
   updateVillage(
     village: Village,
-    values: Partial<Pick<Village, 'nameOrigin' | 'governorateId'>>,
+    values: Partial<Pick<Village, 'nameOrigin' | 'governorateId' | 'localAuthorityId'>>,
     options: QueryOptions = {},
   ) {
     return village.update(values, options);
@@ -240,6 +256,32 @@ export class VillageRepository {
       where: { villageId, language, type: 'CURRENT' },
       ...options,
     });
+  }
+
+  /**
+   * Counts every row that `ON DELETE CASCADE` will remove with this village, so the
+   * deletion's audit entry records exactly what disappeared. One parameterized raw SQL
+   * statement (a single round trip, inside the caller's transaction) is clearer here
+   * than eleven ORM count queries.
+   */
+  async countDependents(villageId: string, options: QueryOptions = {}) {
+    const [rows] = await sequelize.query(
+      `SELECT
+         (SELECT count(*) FROM village_names         WHERE village_id = :villageId)::int AS "villageNames",
+         (SELECT count(*) FROM geographies           WHERE village_id = :villageId)::int AS "geographies",
+         (SELECT count(*) FROM nearby_places         WHERE village_id = :villageId)::int AS "nearbyPlaces",
+         (SELECT count(*) FROM population_records    WHERE village_id = :villageId)::int AS "populationRecords",
+         (SELECT count(*) FROM historical_overviews  WHERE village_id = :villageId)::int AS "historicalOverviews",
+         (SELECT count(*) FROM historical_events     WHERE village_id = :villageId)::int AS "historicalEvents",
+         (SELECT count(*) FROM heritage_items        WHERE village_id = :villageId)::int AS "heritageItems",
+         (SELECT count(*) FROM landmarks             WHERE village_id = :villageId)::int AS "landmarks",
+         (SELECT count(*) FROM agricultural_products WHERE village_id = :villageId)::int AS "agriculturalProducts",
+         (SELECT count(*) FROM economic_activities   WHERE village_id = :villageId)::int AS "economicActivities",
+         (SELECT count(*) FROM facilities            WHERE village_id = :villageId)::int AS "facilities",
+         (SELECT count(*) FROM nearby_places         WHERE related_village_id = :villageId)::int AS "unlinkedNearbyReferences"`,
+      { replacements: { villageId }, transaction: options.transaction },
+    );
+    return rows[0] as Record<string, number>;
   }
 
   deleteVillage(village: Village, options: QueryOptions = {}) {

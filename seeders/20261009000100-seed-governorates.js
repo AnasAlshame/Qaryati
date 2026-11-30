@@ -34,6 +34,9 @@ module.exports = {
         created_at: now,
         updated_at: now,
       })),
+      // Idempotent: rows that already exist (e.g. created by tests or an earlier run
+      // without seeder bookkeeping) are left untouched instead of failing the seed.
+      { ignoreDuplicates: true },
     );
   },
 

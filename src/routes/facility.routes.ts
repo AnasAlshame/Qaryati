@@ -1,7 +1,6 @@
 ﻿import { Router } from 'express';
 import * as controller from '../controllers/facility.controller';
-import { requireAuthentication } from '../middleware/require-authentication';
-import { requireRole } from '../middleware/require-role';
+import { requireEditor } from '../middleware/access-policy';
 import { validateRequest } from '../middleware/validate-request';
 import { asyncHandler } from '../utils/async-handler';
 import {
@@ -20,8 +19,7 @@ facilityRouter
     asyncHandler(controller.listFacilities),
   )
   .post(
-    requireAuthentication,
-    requireRole('EDITOR', 'ADMIN'),
+    requireEditor,
     validateRequest(createFacilitySchema),
     asyncHandler(controller.createFacility),
   );
@@ -33,14 +31,12 @@ facilityRouter
     asyncHandler(controller.getFacility),
   )
   .patch(
-    requireAuthentication,
-    requireRole('EDITOR', 'ADMIN'),
+    requireEditor,
     validateRequest(updateFacilitySchema),
     asyncHandler(controller.updateFacility),
   )
   .delete(
-    requireAuthentication,
-    requireRole('EDITOR', 'ADMIN'),
+    requireEditor,
     validateRequest(facilityIdSchema),
     asyncHandler(controller.deleteFacility),
   );

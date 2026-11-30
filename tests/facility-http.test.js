@@ -230,7 +230,7 @@ describe('Facility HTTP API', () => {
 
     expect(response.status).toBe(201);
     expect(mockFacilityService.create)
-      .toHaveBeenCalledWith(body);
+      .toHaveBeenCalledWith(body, { id: userId, role: expect.stringMatching(/^(ADMIN|EDITOR)$/) });
   });
 
   it('allows ADMIN to update a facility', async () => {
@@ -246,7 +246,7 @@ describe('Facility HTTP API', () => {
     expect(mockFacilityService.update)
       .toHaveBeenCalledWith(
         facilityId,
-        { category: 'COMMUNITY' },
+        { category: 'COMMUNITY' }, { id: userId, role: expect.stringMatching(/^(ADMIN|EDITOR)$/) },
       );
   });
 
@@ -260,7 +260,7 @@ describe('Facility HTTP API', () => {
     expect(response.status).toBe(204);
 
     expect(mockFacilityService.delete)
-      .toHaveBeenCalledWith(facilityId);
+      .toHaveBeenCalledWith(facilityId, { id: userId, role: expect.stringMatching(/^(ADMIN|EDITOR)$/) });
   });
 
   it('rejects invalid create data for ADMIN', async () => {

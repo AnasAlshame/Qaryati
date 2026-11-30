@@ -1,7 +1,6 @@
 ﻿import { Router } from 'express';
 import * as controller from '../controllers/agricultural-product.controller';
-import { requireAuthentication } from '../middleware/require-authentication';
-import { requireRole } from '../middleware/require-role';
+import { requireEditor } from '../middleware/access-policy';
 import { validateRequest } from '../middleware/validate-request';
 import { asyncHandler } from '../utils/async-handler';
 import {
@@ -22,8 +21,7 @@ agriculturalProductRouter
     asyncHandler(controller.listAgriculturalProducts),
   )
   .post(
-    requireAuthentication,
-    requireRole('ADMIN', 'EDITOR'),
+    requireEditor,
     validateRequest(createAgriculturalProductSchema),
     asyncHandler(controller.createAgriculturalProduct),
   );
@@ -35,14 +33,12 @@ agriculturalProductRouter
     asyncHandler(controller.getAgriculturalProduct),
   )
   .patch(
-    requireAuthentication,
-    requireRole('ADMIN', 'EDITOR'),
+    requireEditor,
     validateRequest(updateAgriculturalProductSchema),
     asyncHandler(controller.updateAgriculturalProduct),
   )
   .delete(
-    requireAuthentication,
-    requireRole('ADMIN', 'EDITOR'),
+    requireEditor,
     validateRequest(agriculturalProductIdSchema),
     asyncHandler(controller.deleteAgriculturalProduct),
   );

@@ -1,4 +1,6 @@
 # توثيق منصة قرية (Qaryati Platform) - منصة المعرفة للقرى الفلسطينية
+
+> للاطلاع على المعمارية الكاملة ومخطط قاعدة البيانات لجميع الوحدات بعد الدمج: [ARCHITECTURE.md](ARCHITECTURE.md). Full integrated architecture and ERD: [ARCHITECTURE.md](ARCHITECTURE.md).
 ## التوثيق الهندسي المعتمد للشخص الأول: إعداد المشروع وموديل القرى الأساسي (Project Setup & Village Core)
 
 ---

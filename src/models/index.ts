@@ -1,5 +1,6 @@
 import type { Sequelize } from 'sequelize';
 import { Governorate } from './governorate.model';
+import { LocalAuthority } from './local-authority.model';
 import { Village } from './village.model';
 import { VillageName } from './village-name.model';
 import { Geography } from './geography.model';
@@ -20,6 +21,7 @@ import { AuditLog } from './audit-log.model';
 export const initializeModels = (sequelize: Sequelize) => {
   if (!Governorate.sequelize) {
     Governorate.initModel(sequelize);
+    LocalAuthority.initModel(sequelize);
     Village.initModel(sequelize);
     VillageName.initModel(sequelize);
     Geography.initModel(sequelize);
@@ -37,6 +39,23 @@ export const initializeModels = (sequelize: Sequelize) => {
     Landmark.initModel(sequelize);
     // Shared audit trail; intentionally not associated so records outlive their subject.
     AuditLog.initModel(sequelize);
+
+    Governorate.hasMany(LocalAuthority, {
+      as: 'localAuthorities',
+      foreignKey: 'governorateId',
+      onUpdate: 'CASCADE',
+      onDelete: 'RESTRICT',
+    });
+    LocalAuthority.belongsTo(Governorate, {
+      as: 'governorate',
+      foreignKey: 'governorateId',
+      onUpdate: 'CASCADE',
+      onDelete: 'RESTRICT',
+    });
+    // The database enforces (local_authority_id, governorate_id) as a composite key,
+    // so a village and its local authority are always in the same governorate.
+    LocalAuthority.hasMany(Village, { as: 'villages', foreignKey: 'localAuthorityId', constraints: false });
+    Village.belongsTo(LocalAuthority, { as: 'localAuthority', foreignKey: 'localAuthorityId', constraints: false });
 
     Governorate.hasMany(Village, {
       as: 'villages',
@@ -211,6 +230,7 @@ export const initializeModels = (sequelize: Sequelize) => {
 
 export {
   Governorate,
+  LocalAuthority,
   Village,
   VillageName,
   Geography,
@@ -239,3 +259,6 @@ export type { EconomicSector } from './economic-activity.model';
 
 export { FACILITY_CATEGORIES } from './facility.model';
 export type { FacilityCategory } from './facility.model';
+
+export { LOCAL_AUTHORITY_TYPES } from './local-authority.model';
+export type { LocalAuthorityType } from './local-authority.model';

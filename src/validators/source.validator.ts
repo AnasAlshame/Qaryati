@@ -11,8 +11,10 @@ export const sourceInput = z.object({
   message: 'At least one of url or reference is required',
 });
 
+export type SourceInput = z.infer<typeof sourceInput>;
+
 export const createSourceSchema = z.object({
-  body: z.unknown(),
+  body: sourceInput,
   params: emptyParams,
   query: emptyQuery,
 });
@@ -20,5 +22,17 @@ export const createSourceSchema = z.object({
 export const listSourcesSchema = z.object({
   body: z.object({}).passthrough().optional(),
   params: emptyParams,
-  query: emptyQuery,
+  query: z
+    .object({
+      page: z.coerce.number().int().min(1).default(1),
+      limit: z.coerce.number().int().min(1).max(100).default(20),
+      search: z.string().trim().min(1).max(100).optional(),
+    })
+    .strict(),
 });
+
+export interface ListSourcesInput {
+  page: number;
+  limit: number;
+  search?: string;
+}

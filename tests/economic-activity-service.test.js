@@ -1,3 +1,4 @@
+const { createAudit, createDatabase } = require('./helpers/service-doubles');
 ﻿const {
   EconomicActivityService,
 } = require('../src/services/economic-activity.service');
@@ -18,6 +19,7 @@ const makeActivity = (overrides = {}) => ({
 });
 
 const buildSubject = () => {
+  const audit = createAudit();
   const repository = {
     findVillageById: jest.fn().mockResolvedValue({ id: villageId }),
     findPageByVillage: jest.fn().mockResolvedValue({
@@ -42,7 +44,8 @@ const buildSubject = () => {
   );
 
   return {
-    service: new EconomicActivityService(repository),
+    service: new EconomicActivityService(repository, audit, createDatabase()),
+    audit,
     repository,
   };
 };
@@ -132,7 +135,7 @@ describe('EconomicActivityService', () => {
       nameEn: null,
       sector: 'INDUSTRY',
       description: null,
-    });
+    }, expect.objectContaining({ transaction: expect.anything() }));
 
     expect(result.villageId).toBe(villageId);
   });
@@ -166,7 +169,7 @@ describe('EconomicActivityService', () => {
 
     expect(repository.updateActivity).toHaveBeenCalledWith(
       expect.objectContaining({ id: activityId }),
-      { sector: 'CRAFTS' },
+      { sector: 'CRAFTS' }, expect.objectContaining({ transaction: expect.anything() }),
     );
 
     expect(result.sector).toBe('CRAFTS');
@@ -178,7 +181,7 @@ describe('EconomicActivityService', () => {
     await service.delete(villageId, activityId);
 
     expect(repository.deleteActivity).toHaveBeenCalledWith(
-      expect.objectContaining({ id: activityId }),
+      expect.objectContaining({ id: activityId }), expect.objectContaining({ transaction: expect.anything() }),
     );
   });
 

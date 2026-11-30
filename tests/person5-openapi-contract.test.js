@@ -6,7 +6,8 @@ const yaml = require('yaml');
 const { Spectral } = require('@stoplight/spectral-core');
 const { oas } = require('@stoplight/spectral-rulesets');
 
-const specPath = path.resolve(__dirname, '../docs/person5.openapi.yaml');
+// Person 5's operations now live in the unified, generated specification.
+const specPath = path.resolve(__dirname, '../docs/openapi.yaml');
 
 const expectedOperations = [
   ['post', '/api/v1/auth/register', 'registerUser', false],
@@ -44,7 +45,7 @@ const bodySchema = (doc, method, url) => {
   return doc.components.schemas[ref.split('/').at(-1)];
 };
 
-describe('Person 5 standalone OpenAPI 3.1 contract', () => {
+describe('Person 5 operations in the unified OpenAPI 3.1 contract', () => {
   let document;
   let raw;
   let spectralResults;
@@ -59,7 +60,7 @@ describe('Person 5 standalone OpenAPI 3.1 contract', () => {
 
   it('parses as OpenAPI 3.1 with distinct metadata', () => {
     expect(document.openapi).toBe('3.1.0');
-    expect(document.info.title).toBe('Qaryati — Person 5 API Contract');
+    expect(document.info.title).toBe('Qaryati API - Palestinian Villages Knowledge Platform');
     expect(document.info.version).toBe('0.1.0');
     expect(document.components.securitySchemes.bearerAuth).toMatchObject({
       type: 'http',
@@ -76,8 +77,10 @@ describe('Person 5 standalone OpenAPI 3.1 contract', () => {
     expect(warnings).toEqual([]);
   });
 
-  it('documents exactly 18 Person 5 operations on the implemented paths', () => {
-    const actual = operations(document);
+  it('documents all 18 Person 5 operations on the implemented paths', () => {
+    const actual = operations(document).filter(([m, p]) =>
+      expectedOperations.some(([em, ep]) => em === m && ep === p),
+    );
     expect(actual).toHaveLength(18);
     expect(expectedOperations).toHaveLength(18);
 
@@ -204,7 +207,7 @@ describe('Person 5 standalone OpenAPI 3.1 contract', () => {
     expect(schemas.ErrorResponse.properties.success.const).toBe(false);
   });
 
-  it('resolves every local $ref within the separate specification', () => {
+  it('resolves every local $ref within the specification', () => {
     const refs = [];
     const collect = (value) => {
       if (!value || typeof value !== 'object') return;

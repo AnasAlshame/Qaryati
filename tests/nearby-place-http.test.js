@@ -25,6 +25,7 @@ jest.mock('../src/services/nearby-place.service', () => ({
 }));
 
 const request = require('supertest');
+const { bearer, actorOf } = require('./helpers/auth');
 const { app } = require('../src/app');
 const { ConflictError } = require('../src/errors/app-error');
 
@@ -57,11 +58,11 @@ describe('Nearby places HTTP API', () => {
     it('creates a place and returns 201', async () => {
       mockNearbyPlaceService.create.mockResolvedValue(mockPlace);
 
-      const response = await request(app).post(base).send(body);
+      const response = await request(app).post(base).set('Authorization', bearer()).send(body);
 
       expect(response.status).toBe(201);
       expect(response.body).toEqual({ success: true, data: mockPlace });
-      expect(mockNearbyPlaceService.create).toHaveBeenCalledWith(villageId, body);
+      expect(mockNearbyPlaceService.create).toHaveBeenCalledWith(villageId, body, actorOf('EDITOR'));
     });
 
     it.each([
@@ -72,7 +73,7 @@ describe('Nearby places HTTP API', () => {
       ['a malformed related village id', { name: 'X', type: 'VILLAGE', relatedVillageId: 'nope' }],
       ['client-supplied provenance', { name: 'Nablus', type: 'CITY', source: 'EXTERNAL_API' }],
     ])('rejects %s', async (_label, payload) => {
-      const response = await request(app).post(base).send(payload);
+      const response = await request(app).post(base).set('Authorization', bearer()).send(payload);
 
       expect(response.status).toBe(400);
       expect(response.body.error.code).toBe('VALIDATION_ERROR');
@@ -87,7 +88,7 @@ describe('Nearby places HTTP API', () => {
         ),
       );
 
-      const response = await request(app).post(base).send(body);
+      const response = await request(app).post(base).set('Authorization', bearer()).send(body);
 
       expect(response.status).toBe(409);
       expect(response.body).toEqual({
@@ -106,17 +107,18 @@ describe('Nearby places HTTP API', () => {
 
       const response = await request(app)
         .patch(`${base}/${placeId}`)
+        .set('Authorization', bearer())
         .send({ distanceKm: 6 });
 
       expect(response.status).toBe(200);
       expect(response.body.data.distanceKm).toBe(6);
       expect(mockNearbyPlaceService.update).toHaveBeenCalledWith(villageId, placeId, {
         distanceKm: 6,
-      });
+      }, actorOf('EDITOR'));
     });
 
     it('rejects an empty PATCH body', async () => {
-      const response = await request(app).patch(`${base}/${placeId}`).send({});
+      const response = await request(app).patch(`${base}/${placeId}`).set('Authorization', bearer()).send({});
 
       expect(response.status).toBe(400);
       expect(response.body.error.code).toBe('VALIDATION_ERROR');
@@ -126,6 +128,7 @@ describe('Nearby places HTTP API', () => {
     it('validates the place UUID', async () => {
       const response = await request(app)
         .patch(`${base}/not-a-uuid`)
+        .set('Authorization', bearer())
         .send({ distanceKm: 6 });
 
       expect(response.status).toBe(400);
@@ -135,6 +138,7 @@ describe('Nearby places HTTP API', () => {
     it('does not expose PUT for partial updates', async () => {
       const response = await request(app)
         .put(`${base}/${placeId}`)
+        .set('Authorization', bearer())
         .send({ distanceKm: 6 });
 
       expect(response.status).toBe(404);
@@ -146,15 +150,15 @@ describe('Nearby places HTTP API', () => {
     it('deletes a place and returns 204 without a body', async () => {
       mockNearbyPlaceService.delete.mockResolvedValue(undefined);
 
-      const response = await request(app).delete(`${base}/${placeId}`);
+      const response = await request(app).delete(`${base}/${placeId}`).set('Authorization', bearer());
 
       expect(response.status).toBe(204);
       expect(response.body).toEqual({});
-      expect(mockNearbyPlaceService.delete).toHaveBeenCalledWith(villageId, placeId);
+      expect(mockNearbyPlaceService.delete).toHaveBeenCalledWith(villageId, placeId, actorOf('EDITOR'));
     });
 
     it('validates the place UUID', async () => {
-      const response = await request(app).delete(`${base}/not-a-uuid`);
+      const response = await request(app).delete(`${base}/not-a-uuid`).set('Authorization', bearer());
 
       expect(response.status).toBe(400);
       expect(mockNearbyPlaceService.delete).not.toHaveBeenCalled();

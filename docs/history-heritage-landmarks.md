@@ -86,11 +86,13 @@ This milestone does not create a competing `sources` table.
 
 ## Authentication and permissions
 
-The identity comes from `req.authenticatedUser`. This follows Person 5's published
-contract on branch `thaer`, where `requireAuthentication` verifies the Bearer JWT and sets
-`{ id, email, role, isActive }`. That middleware is not on `main` yet. Until it is
-mounted, every `POST` fails closed with `401 UNAUTHORIZED`. The API never takes the actor
-from the request body, query string, or headers.
+Every `POST` route mounts the shared `requireEditor` chain from
+`src/middleware/access-policy.ts`: `requireAuthentication` (verifies the Bearer JWT and
+reloads the user from PostgreSQL), then `requireRole('ADMIN', 'EDITOR')`. Both run before
+validation and the controller. The audit actor comes only from the resulting
+`req.authenticatedUser`. The API never takes the actor from the request body, query string,
+or headers. See [SECURITY_ACCESS_CONTROL.md](SECURITY_ACCESS_CONTROL.md) for the
+system-wide matrix.
 
 | Who | `GET` | `POST` |
 |---|---|---|
@@ -99,12 +101,8 @@ from the request body, query string, or headers.
 | `VIEWER` | Allowed | `403 FORBIDDEN` |
 | `EDITOR`, `ADMIN` | Allowed | Allowed |
 
-Error codes and messages match Person 5's middleware. **Integration step when auth is
-merged:** mount `requireAuthentication` on `/api/v1/history`, `/heritage`, and
-`/landmarks` before these routers. `requireWriteAccess` stays as the role check, or can be
-replaced by `requireRole('ADMIN', 'EDITOR')` with the same result. In
-`src/interfaces/express.d.ts`, keep Person 5's `authenticatedUser` declaration. Mine
-declares only the fields read here.
+Error codes and messages come from Person 5's middleware. 401 responses also carry
+`WWW-Authenticate: Bearer realm="qaryati-api"`.
 
 ## Audit trail (shared)
 
@@ -138,6 +136,8 @@ There is no public audit endpoint. Reading the audit trail is an admin concern a
 added later with Person 5's `requireRole('ADMIN')`.
 
 ### How teammates record their own changes
+
+> Since integration, every module records its writes this way (villages, names, local authorities, geography, nearby places, sources, population, agriculture, economy, facilities, users). The table is append-only at the database level, and ADMINs can read it through `GET /api/v1/audit-logs`. See [ARCHITECTURE.md §6](ARCHITECTURE.md#6-audit-trail).
 
 Call `auditService.record` inside the same transaction as your write, and build the actor
 with `getAuthenticatedActor(req)` in the controller:
@@ -396,6 +396,7 @@ docker compose exec api npm test
 docker compose exec api npm run test:village:integration   # runs every suite in tests/integration
 ```
 
-Write endpoints are tested through `tests/helpers/authenticated-app.js`. This test double
-sets `req.authenticatedUser` the way Person 5's middleware does. Production code never
-imports it.
+Write endpoints are tested with genuine signed JWTs through the real authentication
+middleware. HTTP unit tests use `tests/helpers/auth.js`, which stubs only the database
+profile lookup. Integration tests use `tests/integration/helpers/auth-session.js`, which
+creates real users and roles in the test database.

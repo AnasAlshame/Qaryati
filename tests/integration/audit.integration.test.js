@@ -1,4 +1,10 @@
 const request = require('supertest');
+const { createSession } = require('./helpers/auth-session');
+// Real users in the test database, created in beforeAll; requests carry genuine signed JWTs.
+let editor;
+let admin;
+let viewer;
+let inactiveEditor;
 const { app } = require('../../src/app');
 const {
   sequelize,
@@ -16,11 +22,9 @@ const {
 } = require('../../src/models');
 const { auditLogRepository } = require('../../src/repositories/audit-log.repository');
 const { auditService, REDACTED } = require('../../src/services/audit.service');
-const { FIXTURE_ACTOR, withActor } = require('../helpers/authenticated-app');
 
 // Clearly identified fixtures; this suite runs only against DB_TEST_NAME.
 const FIXTURE_GOVERNORATE_ID = '77777777-7777-4777-8777-777777777777';
-const authedApp = withActor(app);
 
 const writes = {
   HistoricalEvent: (villageId) => ({
@@ -53,6 +57,13 @@ describe('Audit trail integration', () => {
     await connectDatabase();
   });
 
+  beforeAll(async () => {
+    editor = await createSession('EDITOR');
+    admin = await createSession('ADMIN');
+    viewer = await createSession('VIEWER');
+    inactiveEditor = await createSession('EDITOR', { isActive: false });
+  });
+
   beforeEach(async () => {
     await sequelize.query(
       `TRUNCATE TABLE "audit_logs", "historical_overviews", "historical_events",
@@ -65,8 +76,13 @@ describe('Audit trail integration', () => {
     });
     const village = await request(app)
       .post('/api/v1/villages')
+      .set('Authorization', editor.auth)
       .send({ currentNameAr: 'قرية تدقيق', governorateId: FIXTURE_GOVERNORATE_ID });
     villageId = village.body.data.id;
+    // Creating the fixture village is itself audited; start each test from an empty
+    // trail so assertions count only the write under test. TRUNCATE is allowed on
+    // disposable test databases; UPDATE/DELETE are blocked by the append-only trigger.
+    await sequelize.query('TRUNCATE TABLE "audit_logs"');
   });
 
   afterEach(() => {
@@ -83,14 +99,14 @@ describe('Audit trail integration', () => {
       const { path, body } = writes[entityType](villageId);
       const before = new Date();
 
-      const response = await request(authedApp).post(path).send(body);
+      const response = await request(app).post(path).set('Authorization', editor.auth).send(body);
 
       expect(response.status).toBe(201);
       const audits = await AuditLog.findAll({ raw: true });
       expect(audits).toHaveLength(1);
       expect(audits[0]).toMatchObject({
-        actorId: FIXTURE_ACTOR.id,
-        actorRole: FIXTURE_ACTOR.role,
+        actorId: editor.user.id,
+        actorRole: 'EDITOR',
         action: 'CREATE',
         entityType,
         entityId: response.body.data.id,
@@ -111,7 +127,7 @@ describe('Audit trail integration', () => {
         .mockRejectedValueOnce(new Error('simulated audit store failure'));
       jest.spyOn(console, 'error').mockImplementation(() => {});
 
-      const response = await request(authedApp).post(path).send(body);
+      const response = await request(app).post(path).set('Authorization', editor.auth).send(body);
 
       expect(response.status).toBe(500);
       expect(response.body.error.code).toBe('INTERNAL_SERVER_ERROR');
@@ -121,42 +137,45 @@ describe('Audit trail integration', () => {
   );
 
   it('attributes each change to the authenticated user, not to the request body', async () => {
-    const adminApp = withActor(app, { ...FIXTURE_ACTOR, id: 'fixture-admin-0002', role: 'ADMIN' });
-
-    const spoofed = await request(adminApp)
+    const spoofed = await request(app)
       .post('/api/v1/landmarks')
+      .set('Authorization', admin.auth)
       .send({ villageId, type: 'SPRING', name: 'Fixture spring', actorId: 'someone-else' });
-    const accepted = await request(adminApp)
+    const accepted = await request(app)
       .post('/api/v1/landmarks')
+      .set('Authorization', admin.auth)
       .send({ villageId, type: 'SPRING', name: 'Fixture spring' });
 
     expect(spoofed.status).toBe(400);
     expect(accepted.status).toBe(201);
     const audits = await AuditLog.findAll({ raw: true });
     expect(audits).toHaveLength(1);
-    expect(audits[0]).toMatchObject({ actorId: 'fixture-admin-0002', actorRole: 'ADMIN' });
+    expect(audits[0]).toMatchObject({ actorId: admin.user.id, actorRole: 'ADMIN' });
   });
 
   it('writes nothing for unauthenticated, inactive, or VIEWER requests', async () => {
     const { path, body } = writes.Landmark(villageId);
 
     const anonymous = await request(app).post(path).send(body);
-    const inactive = await request(withActor(app, { ...FIXTURE_ACTOR, isActive: false }))
+    const inactive = await request(app)
       .post(path)
+      .set('Authorization', inactiveEditor.auth)
       .send(body);
-    const viewer = await request(withActor(app, { ...FIXTURE_ACTOR, role: 'VIEWER' }))
+    const viewerAttempt = await request(app)
       .post(path)
+      .set('Authorization', viewer.auth)
       .send(body);
 
-    expect([anonymous.status, inactive.status, viewer.status]).toEqual([401, 401, 403]);
+    expect([anonymous.status, inactive.status, viewerAttempt.status]).toEqual([401, 401, 403]);
     expect(await Landmark.count()).toBe(0);
     expect(await AuditLog.count()).toBe(0);
   });
 
   it('records the superseded revision and does not audit a rejected conflicting edit', async () => {
     const send = (body) =>
-      request(authedApp)
+      request(app)
         .post('/api/v1/history')
+        .set('Authorization', editor.auth)
         .send({ entryType: 'OVERVIEW', villageId, ...body });
 
     expect((await send({ summary: 'Account one' })).status).toBe(201);
@@ -175,13 +194,18 @@ describe('Audit trail integration', () => {
   });
 
   it('keeps audit records after the village is deleted', async () => {
-    await request(authedApp).post('/api/v1/heritage').send(writes.HeritageItem(villageId).body);
+    await request(app).post('/api/v1/heritage').set('Authorization', editor.auth).send(writes.HeritageItem(villageId).body);
 
-    const deleted = await request(app).delete(`/api/v1/villages/${villageId}`);
+    const deleted = await request(app).delete(`/api/v1/villages/${villageId}`).set('Authorization', admin.auth);
 
     expect(deleted.status).toBe(204);
     expect(await HeritageItem.count()).toBe(0);
-    expect(await AuditLog.count({ where: { villageId } })).toBe(1);
+    // The heritage entry survives, and the village deletion itself is now audited too.
+    const kept = await AuditLog.findAll({ where: { villageId }, order: [['createdAt', 'ASC']], raw: true });
+    expect(kept.map(({ entityType, action }) => [entityType, action])).toEqual([
+      ['HeritageItem', 'CREATE'],
+      ['Village', 'DELETE'],
+    ]);
   });
 
   it('lets other modules record changes and redacts sensitive fields in PostgreSQL', async () => {

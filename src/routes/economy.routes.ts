@@ -1,7 +1,6 @@
 ﻿import { Router } from 'express';
 import * as controller from '../controllers/economic-activity.controller';
-import { requireAuthentication } from '../middleware/require-authentication';
-import { requireRole } from '../middleware/require-role';
+import { requireEditor } from '../middleware/access-policy';
 import { validateRequest } from '../middleware/validate-request';
 import { asyncHandler } from '../utils/async-handler';
 import {
@@ -20,8 +19,7 @@ economyRouter
     asyncHandler(controller.listEconomicActivities),
   )
   .post(
-    requireAuthentication,
-    requireRole('EDITOR', 'ADMIN'),
+    requireEditor,
     validateRequest(createEconomicActivitySchema),
     asyncHandler(controller.createEconomicActivity),
   );
@@ -33,14 +31,12 @@ economyRouter
     asyncHandler(controller.getEconomicActivity),
   )
   .patch(
-    requireAuthentication,
-    requireRole('EDITOR', 'ADMIN'),
+    requireEditor,
     validateRequest(updateEconomicActivitySchema),
     asyncHandler(controller.updateEconomicActivity),
   )
   .delete(
-    requireAuthentication,
-    requireRole('EDITOR', 'ADMIN'),
+    requireEditor,
     validateRequest(economicActivityIdSchema),
     asyncHandler(controller.deleteEconomicActivity),
   );

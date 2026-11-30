@@ -24,6 +24,7 @@ jest.mock('../src/services/village.service', () => ({
 }));
 
 const request = require('supertest');
+const { bearer, actorOf } = require('./helpers/auth');
 const { app } = require('../src/app');
 const { NotFoundError } = require('../src/errors/app-error');
 
@@ -51,15 +52,15 @@ describe('Village HTTP API', () => {
       governorateId: '22222222-2222-4222-8222-222222222222',
     };
 
-    const response = await request(app).post('/api/v1/villages').send(body);
+    const response = await request(app).post('/api/v1/villages').set('Authorization', bearer()).send(body);
 
     expect(response.status).toBe(201);
     expect(response.body).toEqual({ success: true, data: mockVillage });
-    expect(mockVillageService.create).toHaveBeenCalledWith(body);
+    expect(mockVillageService.create).toHaveBeenCalledWith(body, actorOf('EDITOR'));
   });
 
   it('rejects a non-Arabic required name', async () => {
-    const response = await request(app).post('/api/v1/villages').send({
+    const response = await request(app).post('/api/v1/villages').set('Authorization', bearer()).send({
       currentNameAr: 'Bethlehem',
       governorateId: '22222222-2222-4222-8222-222222222222',
     });
@@ -165,17 +166,19 @@ describe('Village HTTP API', () => {
   it('partially updates a village', async () => {
     const response = await request(app)
       .patch(`/api/v1/villages/${mockVillage.id}`)
+      .set('Authorization', bearer())
       .send({ nameOrigin: 'Updated' });
 
     expect(response.status).toBe(200);
     expect(mockVillageService.update).toHaveBeenCalledWith(mockVillage.id, {
       nameOrigin: 'Updated',
-    });
+    }, actorOf('EDITOR'));
   });
 
   it('rejects an empty PATCH body', async () => {
     const response = await request(app)
       .patch(`/api/v1/villages/${mockVillage.id}`)
+      .set('Authorization', bearer())
       .send({});
 
     expect(response.status).toBe(400);
@@ -184,10 +187,10 @@ describe('Village HTTP API', () => {
   });
 
   it('deletes a village and returns 204', async () => {
-    const response = await request(app).delete(`/api/v1/villages/${mockVillage.id}`);
+    const response = await request(app).delete(`/api/v1/villages/${mockVillage.id}`).set('Authorization', bearer('ADMIN'));
 
     expect(response.status).toBe(204);
     expect(response.body).toEqual({});
-    expect(mockVillageService.delete).toHaveBeenCalledWith(mockVillage.id);
+    expect(mockVillageService.delete).toHaveBeenCalledWith(mockVillage.id, actorOf('ADMIN'));
   });
 });

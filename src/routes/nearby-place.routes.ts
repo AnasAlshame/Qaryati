@@ -1,5 +1,6 @@
 import { Router } from 'express';
 import * as nearbyPlaceController from '../controllers/nearby-place.controller';
+import { requireEditor } from '../middleware/access-policy';
 import { validateRequest } from '../middleware/validate-request';
 import { asyncHandler } from '../utils/async-handler';
 import {
@@ -18,6 +19,7 @@ nearbyPlaceRouter
     asyncHandler(nearbyPlaceController.getNearbyPlaces),
   )
   .post(
+    requireEditor,
     validateRequest(createNearbyPlaceSchema),
     asyncHandler(nearbyPlaceController.createNearbyPlace),
   );
@@ -26,10 +28,12 @@ nearbyPlaceRouter
 nearbyPlaceRouter
   .route('/:villageId/:placeId')
   .patch(
+    requireEditor,
     validateRequest(updateNearbyPlaceSchema),
     asyncHandler(nearbyPlaceController.updateNearbyPlace),
   )
   .delete(
+    requireEditor,
     validateRequest(nearbyPlaceParamsSchema),
     asyncHandler(nearbyPlaceController.deleteNearbyPlace),
   );

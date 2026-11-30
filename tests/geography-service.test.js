@@ -1,3 +1,4 @@
+const { createAudit, createDatabase } = require('./helpers/service-doubles');
 const { GeographyService } = require('../src/services/geography.service');
 
 const villageId = '11111111-1111-4111-8111-111111111111';
@@ -25,6 +26,7 @@ const geographyRecord = (overrides = {}) => ({
 });
 
 const buildSubject = () => {
+  const audit = createAudit();
   const transaction = { LOCK: { UPDATE: 'UPDATE' } };
   const database = {
     transaction: jest.fn((options, callback) => {
@@ -40,7 +42,8 @@ const buildSubject = () => {
   };
 
   return {
-    service: new GeographyService(repository, database),
+    service: new GeographyService(repository, database, audit),
+    audit,
     repository,
     database,
     transaction,

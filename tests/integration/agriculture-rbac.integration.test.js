@@ -1,4 +1,5 @@
 const request = require('supertest');
+const { editorAuth, adminAuth } = require('./helpers/auth-session');
 const {
   assertPerson5TestEnvironment,
   verifyPerson5TestDatabase,
@@ -61,6 +62,7 @@ const makeSession = async (roleCode) => {
 const createVillage = async (nameAr, nameEn) => {
   const response = await request(app)
     .post('/api/v1/villages')
+    .set('Authorization', await editorAuth())
     .send({
       currentNameAr: nameAr,
       currentNameEn: nameEn,

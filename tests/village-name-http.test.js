@@ -10,6 +10,7 @@ jest.mock('../src/services/village-name.service', () => ({
 }));
 
 const request = require('supertest');
+const { bearer, actorOf } = require('./helpers/auth');
 const { app } = require('../src/app');
 
 const villageId = '11111111-1111-4111-8111-111111111111';
@@ -49,16 +50,18 @@ describe('Village Names HTTP API', () => {
     };
     const response = await request(app)
       .post(`/api/v1/villages/${villageId}/names`)
+      .set('Authorization', bearer())
       .send(body);
 
     expect(response.status).toBe(201);
     expect(response.body).toEqual({ success: true, data: nameRecord });
-    expect(mockVillageNameService.create).toHaveBeenCalledWith(villageId, body);
+    expect(mockVillageNameService.create).toHaveBeenCalledWith(villageId, body, actorOf('EDITOR'));
   });
 
   it('rejects CURRENT because it is owned by Village CRUD', async () => {
     const response = await request(app)
       .post(`/api/v1/villages/${villageId}/names`)
+      .set('Authorization', bearer())
       .send({ name: 'Bethlehem', language: 'en', type: 'CURRENT' });
 
     expect(response.status).toBe(400);
@@ -69,6 +72,7 @@ describe('Village Names HTTP API', () => {
   it('rejects invalid language codes', async () => {
     const response = await request(app)
       .post(`/api/v1/villages/${villageId}/names`)
+      .set('Authorization', bearer())
       .send({ name: 'Bethlehem', language: 'english', type: 'ALTERNATIVE' });
 
     expect(response.status).toBe(400);
@@ -78,19 +82,21 @@ describe('Village Names HTTP API', () => {
   it('partially updates a village name', async () => {
     const response = await request(app)
       .patch(`/api/v1/villages/${villageId}/names/${nameId}`)
+      .set('Authorization', bearer())
       .send({ type: 'HISTORICAL' });
 
     expect(response.status).toBe(200);
     expect(mockVillageNameService.update).toHaveBeenCalledWith(
       villageId,
       nameId,
-      { type: 'HISTORICAL' },
+      { type: 'HISTORICAL' }, actorOf('EDITOR'),
     );
   });
 
   it('validates both nested UUIDs', async () => {
     const response = await request(app)
       .patch(`/api/v1/villages/${villageId}/names/not-a-uuid`)
+      .set('Authorization', bearer())
       .send({ type: 'FORMER' });
 
     expect(response.status).toBe(400);
@@ -100,9 +106,9 @@ describe('Village Names HTTP API', () => {
   it('deletes a village name and returns 204', async () => {
     const response = await request(app).delete(
       `/api/v1/villages/${villageId}/names/${nameId}`,
-    );
+    ).set('Authorization', bearer());
 
     expect(response.status).toBe(204);
-    expect(mockVillageNameService.delete).toHaveBeenCalledWith(villageId, nameId);
+    expect(mockVillageNameService.delete).toHaveBeenCalledWith(villageId, nameId, actorOf('EDITOR'));
   });
 });

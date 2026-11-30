@@ -1,18 +1,8 @@
 import { z } from 'zod';
-import { emptyParams, emptyQuery, uuid } from './common.validator';
+import { emptyParams, emptyQuery, uuid, arabicName as sharedArabicName, englishName as sharedEnglishName } from './common.validator';
 
-const arabicName = z
-  .string()
-  .trim()
-  .min(1, 'Arabic name is required')
-  .max(255)
-  .regex(/[\u0600-\u06FF]/, 'Arabic name must contain Arabic characters');
-const englishName = z
-  .string()
-  .trim()
-  .min(1, 'English name cannot be empty')
-  .max(255)
-  .regex(/[A-Za-z]/, 'English name must contain Latin characters');
+const arabicName = sharedArabicName(255);
+const englishName = sharedEnglishName(255);
 const manageableNameType = z.enum([
   'ALTERNATIVE',
   'HISTORICAL',
@@ -32,6 +22,7 @@ export const createVillageSchema = z.object({
       currentNameEn: englishName.optional(),
       nameOrigin: z.string().trim().max(5000).nullable().optional(),
       governorateId: uuid,
+      localAuthorityId: uuid.nullable().optional(),
     })
     .strict(),
   params: emptyParams,
@@ -45,6 +36,7 @@ export const updateVillageSchema = z.object({
       currentNameEn: englishName.nullable().optional(),
       nameOrigin: z.string().trim().max(5000).nullable().optional(),
       governorateId: uuid.optional(),
+      localAuthorityId: uuid.nullable().optional(),
     })
     .strict()
     .refine((body) => Object.keys(body).length > 0, {
@@ -69,6 +61,7 @@ export const listVillagesSchema = z.object({
       limit: z.coerce.number().int().min(1).max(100).default(20),
       search: z.string().trim().min(1).max(100).optional(),
       governorateId: uuid.optional(),
+      localAuthorityId: uuid.optional(),
       sort: z.enum(['name', 'createdAt', 'updatedAt']).default('name'),
       order: z.enum(['asc', 'desc']).default('asc'),
     })

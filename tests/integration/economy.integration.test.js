@@ -1,4 +1,5 @@
 const request = require('supertest');
+const { editorAuth, adminAuth } = require('./helpers/auth-session');
 const {
   assertPerson5TestEnvironment,
   verifyPerson5TestDatabase,
@@ -40,6 +41,7 @@ const password = 'StrongEconomyTestPassword2026!';
 const createVillage = async (nameAr, nameEn) => {
   const response = await request(app)
     .post('/api/v1/villages')
+    .set('Authorization', await editorAuth())
     .send({
       currentNameAr: nameAr,
       currentNameEn: nameEn,
@@ -438,7 +440,8 @@ describe('Economy PostgreSQL Integration', () => {
     const activity = await createActivity(villageId);
 
     const deleted = await request(app)
-      .delete(`/api/v1/villages/${villageId}`);
+      .delete(`/api/v1/villages/${villageId}`)
+      .set('Authorization', await adminAuth());
 
     expect(deleted.status).toBe(204);
 

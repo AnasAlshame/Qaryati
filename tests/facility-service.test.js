@@ -1,3 +1,4 @@
+const { createAudit, createDatabase } = require('./helpers/service-doubles');
 ﻿const {
   FacilityService,
 } = require('../src/services/facility.service');
@@ -20,6 +21,7 @@ const makeFacility = (overrides = {}) => ({
 });
 
 const buildSubject = () => {
+  const audit = createAudit();
   const repository = {
     findVillageById: jest.fn().mockResolvedValue({
       id: villageId,
@@ -46,7 +48,8 @@ const buildSubject = () => {
   );
 
   return {
-    service: new FacilityService(repository),
+    service: new FacilityService(repository, audit, createDatabase()),
+    audit,
     repository,
   };
 };
@@ -142,7 +145,7 @@ describe('FacilityService', () => {
       description: null,
       addressAr: null,
       contactPhone: null,
-    });
+    }, expect.objectContaining({ transaction: expect.anything() }));
 
     expect(result.villageId).toBe(villageId);
   });
@@ -181,7 +184,7 @@ describe('FacilityService', () => {
       {
         category: 'COMMUNITY',
         description: 'Community facility',
-      },
+      }, expect.objectContaining({ transaction: expect.anything() }),
     );
 
     expect(result.category).toBe('COMMUNITY');
@@ -196,7 +199,7 @@ describe('FacilityService', () => {
     expect(repository.deleteFacility).toHaveBeenCalledWith(
       expect.objectContaining({
         id: facilityId,
-      }),
+      }), expect.objectContaining({ transaction: expect.anything() }),
     );
   });
 

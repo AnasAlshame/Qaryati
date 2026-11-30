@@ -34,6 +34,7 @@ jest.mock('../src/services/geography-suggestion.service', () => ({
 }));
 
 const request = require('supertest');
+const { bearer, actorOf } = require('./helpers/auth');
 const { app } = require('../src/app');
 const { NotFoundError } = require('../src/errors/app-error');
 const {
@@ -58,11 +59,12 @@ describe('Geography HTTP API', () => {
 
       const response = await request(app)
         .put(`/api/v1/geography/${villageId}`)
+        .set('Authorization', bearer())
         .send(validBody);
 
       expect(response.status).toBe(201);
       expect(response.body).toEqual({ success: true, data: mockGeography });
-      expect(mockGeographyService.upsert).toHaveBeenCalledWith(villageId, validBody);
+      expect(mockGeographyService.upsert).toHaveBeenCalledWith(villageId, validBody, actorOf('EDITOR'));
     });
 
     it('replaces an existing record and returns 200', async () => {
@@ -73,6 +75,7 @@ describe('Geography HTTP API', () => {
 
       const response = await request(app)
         .put(`/api/v1/geography/${villageId}`)
+        .set('Authorization', bearer())
         .send(validBody);
 
       expect(response.status).toBe(200);
@@ -92,6 +95,7 @@ describe('Geography HTTP API', () => {
     ])('rejects %s', async (_label, body) => {
       const response = await request(app)
         .put(`/api/v1/geography/${villageId}`)
+        .set('Authorization', bearer())
         .send(body);
 
       expect(response.status).toBe(400);
@@ -102,6 +106,7 @@ describe('Geography HTTP API', () => {
     it('validates the village UUID', async () => {
       const response = await request(app)
         .put('/api/v1/geography/not-a-uuid')
+        .set('Authorization', bearer())
         .send(validBody);
 
       expect(response.status).toBe(400);
@@ -149,7 +154,7 @@ describe('Geography HTTP API', () => {
 
       const response = await request(app).get(
         `/api/v1/geography/${villageId}/suggestions`,
-      );
+      ).set('Authorization', bearer());
 
       expect(response.status).toBe(200);
       expect(response.body).toEqual({ success: true, data: suggestionsPayload });
@@ -161,6 +166,7 @@ describe('Geography HTTP API', () => {
 
       const response = await request(app)
         .get(`/api/v1/geography/${villageId}/suggestions`)
+        .set('Authorization', bearer())
         .query({ q: 'Salim, Nablus', limit: 3 });
 
       expect(response.status).toBe(200);
@@ -177,6 +183,7 @@ describe('Geography HTTP API', () => {
     ])('rejects %s', async (_label, query) => {
       const response = await request(app)
         .get(`/api/v1/geography/${villageId}/suggestions`)
+        .set('Authorization', bearer())
         .query(query);
 
       expect(response.status).toBe(400);
@@ -191,7 +198,7 @@ describe('Geography HTTP API', () => {
 
       const response = await request(app).get(
         `/api/v1/geography/${villageId}/suggestions`,
-      );
+      ).set('Authorization', bearer());
 
       expect(response.status).toBe(504);
       expect(response.body).toEqual({
@@ -210,7 +217,7 @@ describe('Geography HTTP API', () => {
 
       const response = await request(app).get(
         `/api/v1/geography/${villageId}/suggestions`,
-      );
+      ).set('Authorization', bearer());
 
       expect(response.status).toBe(503);
       expect(response.body.error.code).toBe('EXTERNAL_SERVICE_RATE_LIMITED');

@@ -1,0 +1,23 @@
+
+     data_received..................: 492 MB 7.0 MB/s
+     data_sent......................: 363 kB 5.2 kB/s
+     dropped_iterations.............: 0      0/s
+     ✓ { scenario:steady }..........: 0      0/s
+     http_req_blocked...............: avg=25.76µs min=3.17µs  med=4.48µs  max=7.5ms    p(90)=7.13µs  p(95)=11.27µs
+     http_req_connecting............: avg=18.64µs min=0s      med=0s      max=7.43ms   p(90)=0s      p(95)=0s     
+     http_req_duration..............: avg=21.43ms min=11.5ms  med=21.16ms max=70.6ms   p(90)=26.26ms p(95)=28.31ms
+       { expected_response:true }...: avg=21.43ms min=11.5ms  med=21.16ms max=70.6ms   p(90)=26.26ms p(95)=28.31ms
+     ✓ { scenario:steady }..........: avg=21.45ms min=11.5ms  med=21.21ms max=52.81ms  p(90)=26.25ms p(95)=28.31ms
+     http_req_failed................: 0.00%  0 out of 2501
+     http_req_receiving.............: avg=10.78ms min=3.44ms  med=10.33ms max=29.11ms  p(90)=15.86ms p(95)=17.1ms 
+     http_req_sending...............: avg=29.09µs min=9.66µs  med=24.3µs  max=827.34µs p(90)=37.43µs p(95)=58.7µs 
+     http_req_tls_handshaking.......: avg=0s      min=0s      med=0s      max=0s       p(90)=0s      p(95)=0s     
+     http_req_waiting...............: avg=10.62ms min=6.53ms  med=9.81ms  max=63.44ms  p(90)=13.69ms p(95)=15.15ms
+     http_reqs......................: 2501   35.688529/s
+     iteration_duration.............: avg=21.66ms min=11.67ms med=21.39ms max=54.16ms  p(90)=26.47ms p(95)=28.55ms
+     iterations.....................: 2500   35.674259/s
+   ✓ steady_errors..................: 0.00%  0 out of 2400
+   ✓ steady_requests................: 2400   34.247289/s
+     vus............................: 1      min=0         max=1 
+     vus_max........................: 20     min=20        max=20
+

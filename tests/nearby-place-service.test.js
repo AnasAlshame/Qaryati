@@ -1,3 +1,4 @@
+const { createAudit, createDatabase } = require('./helpers/service-doubles');
 const { NearbyPlaceService } = require('../src/services/nearby-place.service');
 
 const villageId = '11111111-1111-4111-8111-111111111111';
@@ -22,6 +23,7 @@ const placeRecord = (overrides = {}) => {
 };
 
 const buildSubject = () => {
+  const audit = createAudit();
   const transaction = { LOCK: { UPDATE: 'UPDATE' } };
   const database = {
     transaction: jest.fn((options, callback) => {
@@ -40,7 +42,8 @@ const buildSubject = () => {
   };
 
   return {
-    service: new NearbyPlaceService(repository, database),
+    service: new NearbyPlaceService(repository, database, audit),
+    audit,
     repository,
     database,
     transaction,

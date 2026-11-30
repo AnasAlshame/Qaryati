@@ -1,4 +1,8 @@
-﻿import { NotFoundError } from '../errors/app-error';
+import type { Sequelize, Transaction } from 'sequelize';
+import { sequelize } from '../config/database';
+import type { AuditActor } from '../interfaces/audit.interface';
+import { AuditService, auditService } from './audit.service';
+import { NotFoundError } from '../errors/app-error';
 import type { FacilityCategory } from '../models';
 import { Facility } from '../models';
 import {
@@ -44,13 +48,17 @@ export class FacilityService {
   constructor(
     private readonly repository: FacilityRepository =
       facilityRepository,
+    private readonly audit: AuditService = auditService,
+    private readonly database: Sequelize = sequelize,
   ) {}
 
   private async assertVillageExists(
     villageId: string,
+    transaction?: Transaction,
   ): Promise<void> {
-    const village =
-      await this.repository.findVillageById(villageId);
+    const village = transaction
+      ? await this.repository.findVillageById(villageId, { transaction })
+      : await this.repository.findVillageById(villageId);
 
     if (!village) {
       throw new NotFoundError(
@@ -62,9 +70,14 @@ export class FacilityService {
 
   private async findFacilityOrThrow(
     facilityId: string,
+    transaction?: Transaction,
   ): Promise<Facility> {
-    const facility =
-      await this.repository.findById(facilityId);
+    const facility = transaction
+      ? await this.repository.findById(facilityId, {
+          transaction,
+          lock: transaction.LOCK.UPDATE,
+        })
+      : await this.repository.findById(facilityId);
 
     if (!facility) {
       throw new NotFoundError(
@@ -116,44 +129,83 @@ export class FacilityService {
     return serializeFacility(facility);
   }
 
-  async create(input: CreateFacilityInput) {
-    await this.assertVillageExists(input.villageId);
+  async create(input: CreateFacilityInput, actor: AuditActor) {
+    return this.database.transaction(async (transaction) => {
+      await this.assertVillageExists(input.villageId, transaction);
 
-    const facility =
-      await this.repository.createFacility({
-        villageId: input.villageId,
-        nameAr: input.nameAr,
-        nameEn: input.nameEn ?? null,
-        category: input.category,
-        description: input.description ?? null,
-        addressAr: input.addressAr ?? null,
-        contactPhone: input.contactPhone ?? null,
-      });
-
-    return serializeFacility(facility);
+      const facility = await this.repository.createFacility(
+        {
+          villageId: input.villageId,
+          nameAr: input.nameAr,
+          nameEn: input.nameEn ?? null,
+          category: input.category,
+          description: input.description ?? null,
+          addressAr: input.addressAr ?? null,
+          contactPhone: input.contactPhone ?? null,
+        },
+        { transaction },
+      );
+      const after = serializeFacility(facility);
+      await this.audit.record(
+        {
+          actor,
+          action: 'CREATE',
+          entityType: 'Facility',
+          entityId: facility.id,
+          villageId: facility.villageId,
+          after,
+        },
+        transaction,
+      );
+      return after;
+    });
   }
 
   async update(
     facilityId: string,
     input: UpdateFacilityInput,
+    actor: AuditActor,
   ) {
-    const facility =
-      await this.findFacilityOrThrow(facilityId);
+    return this.database.transaction(async (transaction) => {
+      const facility = await this.findFacilityOrThrow(facilityId, transaction);
+      const before = serializeFacility(facility);
 
-    const updated =
-      await this.repository.updateFacility(
-        facility,
-        input,
+      const updated = await this.repository.updateFacility(facility, input, { transaction });
+      const after = serializeFacility(updated);
+      await this.audit.record(
+        {
+          actor,
+          action: 'UPDATE',
+          entityType: 'Facility',
+          entityId: facilityId,
+          villageId: facility.villageId,
+          before,
+          after,
+        },
+        transaction,
       );
-
-    return serializeFacility(updated);
+      return after;
+    });
   }
 
-  async delete(facilityId: string): Promise<void> {
-    const facility =
-      await this.findFacilityOrThrow(facilityId);
+  async delete(facilityId: string, actor: AuditActor): Promise<void> {
+    await this.database.transaction(async (transaction) => {
+      const facility = await this.findFacilityOrThrow(facilityId, transaction);
+      const before = serializeFacility(facility);
 
-    await this.repository.deleteFacility(facility);
+      await this.repository.deleteFacility(facility, { transaction });
+      await this.audit.record(
+        {
+          actor,
+          action: 'DELETE',
+          entityType: 'Facility',
+          entityId: facilityId,
+          villageId: facility.villageId,
+          before,
+        },
+        transaction,
+      );
+    });
   }
 }
 

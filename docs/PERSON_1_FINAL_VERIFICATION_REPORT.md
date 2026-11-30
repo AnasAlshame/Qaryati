@@ -1,4 +1,6 @@
 # PERSON 1 FINAL VERIFICATION & TECHNICAL AUDIT REPORT
+
+> **Historical snapshot** (Person 1 branch, 2026-11-23: test counts and claims describe that branch, not the integrated system). Superseded for the integrated system by [FINAL_RELEASE_VERIFICATION.md](FINAL_RELEASE_VERIFICATION.md), [ARCHITECTURE.md](ARCHITECTURE.md) and [openapi.yaml](openapi.yaml).
 **Project:** Qaryati Palestinian Villages Knowledge Platform  
 **Course:** Advanced Software Engineering — Fall 2026 (Dr. Amjad AbuHassan)  
 **Assigned Scope:** Person 1 — Project Setup + Village Core  
