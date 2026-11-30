@@ -24,7 +24,7 @@ jest.mock('../src/services/village.service', () => ({
 }));
 
 const request = require('supertest');
-const { bearer } = require('./helpers/auth');
+const { bearer, actorOf } = require('./helpers/auth');
 const { app } = require('../src/app');
 const { NotFoundError } = require('../src/errors/app-error');
 
@@ -56,7 +56,7 @@ describe('Village HTTP API', () => {
 
     expect(response.status).toBe(201);
     expect(response.body).toEqual({ success: true, data: mockVillage });
-    expect(mockVillageService.create).toHaveBeenCalledWith(body);
+    expect(mockVillageService.create).toHaveBeenCalledWith(body, actorOf('EDITOR'));
   });
 
   it('rejects a non-Arabic required name', async () => {
@@ -172,7 +172,7 @@ describe('Village HTTP API', () => {
     expect(response.status).toBe(200);
     expect(mockVillageService.update).toHaveBeenCalledWith(mockVillage.id, {
       nameOrigin: 'Updated',
-    });
+    }, actorOf('EDITOR'));
   });
 
   it('rejects an empty PATCH body', async () => {
@@ -191,6 +191,6 @@ describe('Village HTTP API', () => {
 
     expect(response.status).toBe(204);
     expect(response.body).toEqual({});
-    expect(mockVillageService.delete).toHaveBeenCalledWith(mockVillage.id);
+    expect(mockVillageService.delete).toHaveBeenCalledWith(mockVillage.id, actorOf('ADMIN'));
   });
 });

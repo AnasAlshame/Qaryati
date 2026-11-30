@@ -1,19 +1,22 @@
 import { Sequelize, Transaction } from 'sequelize';
 import { sequelize } from '../config/database';
-import { ConflictError, NotFoundError } from '../errors/app-error';
+import { AppError, ConflictError, NotFoundError } from '../errors/app-error';
+import type { AuditActor } from '../interfaces/audit.interface';
 import type {
   CreateVillageInput,
   ListVillagesInput,
   Pagination,
   UpdateVillageInput,
 } from '../interfaces/village.interface';
-import type { Governorate, VillageName } from '../models';
+import type { Governorate, LocalAuthority, VillageName } from '../models';
 import { VillageRepository, villageRepository } from '../repositories/village.repository';
+import { AuditService, auditService } from './audit.service';
 
 interface VillagePlain {
   id: string;
   nameOrigin: string | null;
   governorate?: Pick<Governorate, 'id' | 'nameAr' | 'nameEn'>;
+  localAuthority?: Pick<LocalAuthority, 'id' | 'nameAr' | 'nameEn' | 'authorityType'> | null;
   names?: Array<Pick<VillageName, 'id' | 'name' | 'language' | 'type' | 'createdAt' | 'updatedAt'>>;
   createdAt: Date;
   updatedAt: Date;
@@ -39,23 +42,42 @@ export const serializeVillage = (village: VillageLike) => {
     currentNameEn: currentNameEn?.name ?? null,
     nameOrigin: plain.nameOrigin,
     governorate: plain.governorate,
+    localAuthority: plain.localAuthority ?? null,
     names,
     createdAt: plain.createdAt,
     updatedAt: plain.updatedAt,
   };
 };
 
+/** Audit view of a village: identity fields and names, without volatile timestamps. */
+const auditSnapshot = (village: ReturnType<typeof serializeVillage>) => ({
+  currentNameAr: village.currentNameAr,
+  currentNameEn: village.currentNameEn,
+  nameOrigin: village.nameOrigin,
+  governorateId: village.governorate?.id ?? null,
+  localAuthorityId: village.localAuthority?.id ?? null,
+  names: village.names.map(({ name, language, type }) => ({ name, language, type })),
+});
+
 export class VillageService {
   constructor(
     private readonly repository: VillageRepository = villageRepository,
     private readonly database: Sequelize = sequelize,
+    private readonly audit: AuditService = auditService,
   ) {}
 
-  async create(input: CreateVillageInput) {
+  async create(input: CreateVillageInput, actor: AuditActor) {
     return this.database.transaction(
       { isolationLevel: Transaction.ISOLATION_LEVELS.SERIALIZABLE },
       async (transaction) => {
         await this.ensureGovernorateExists(input.governorateId, transaction);
+        if (input.localAuthorityId) {
+          await this.ensureLocalAuthorityInGovernorate(
+            input.localAuthorityId,
+            input.governorateId,
+            transaction,
+          );
+        }
         await this.ensureNoDuplicate(
           input.currentNameAr,
           input.governorateId,
@@ -66,6 +88,7 @@ export class VillageService {
         const village = await this.repository.createVillage(
           {
             governorateId: input.governorateId,
+            localAuthorityId: input.localAuthorityId ?? null,
             nameOrigin: input.nameOrigin ?? null,
           },
           { transaction },
@@ -91,7 +114,19 @@ export class VillageService {
         await this.repository.createNames(names, { transaction });
         const created = await this.repository.findById(village.id, { transaction });
         if (!created) throw new NotFoundError('Village not found', 'VILLAGE_NOT_FOUND');
-        return serializeVillage(created);
+        const after = serializeVillage(created);
+        await this.audit.record(
+          {
+            actor,
+            action: 'CREATE',
+            entityType: 'Village',
+            entityId: village.id,
+            villageId: village.id,
+            after: auditSnapshot(after),
+          },
+          transaction,
+        );
+        return after;
       },
     );
   }
@@ -100,12 +135,13 @@ export class VillageService {
     villages: ReturnType<typeof serializeVillage>[];
     pagination: Pagination;
   }> {
-    const { page, limit, search, governorateId, sort, order } = options;
+    const { page, limit, search, governorateId, localAuthorityId, sort, order } = options;
     const result = await this.repository.findPage({
       offset: (page - 1) * limit,
       limit,
       search,
       governorateId,
+      localAuthorityId,
       sort,
       order,
     });
@@ -127,7 +163,7 @@ export class VillageService {
     return serializeVillage(village);
   }
 
-  async update(id: string, input: UpdateVillageInput) {
+  async update(id: string, input: UpdateVillageInput, actor: AuditActor) {
     return this.database.transaction(
       { isolationLevel: Transaction.ISOLATION_LEVELS.SERIALIZABLE },
       async (transaction) => {
@@ -136,10 +172,26 @@ export class VillageService {
           lock: transaction.LOCK.UPDATE,
         });
         if (!village) throw new NotFoundError('Village not found', 'VILLAGE_NOT_FOUND');
+        const beforeEntity = await this.repository.findById(id, { transaction });
+        const before = beforeEntity ? auditSnapshot(serializeVillage(beforeEntity)) : null;
 
         const targetGovernorateId = input.governorateId ?? village.governorateId;
         if (input.governorateId) {
           await this.ensureGovernorateExists(input.governorateId, transaction);
+        }
+        const hasLocalAuthorityChange = Object.prototype.hasOwnProperty.call(
+          input,
+          'localAuthorityId',
+        );
+        const targetLocalAuthorityId = hasLocalAuthorityChange
+          ? (input.localAuthorityId ?? null)
+          : (village.localAuthorityId ?? null);
+        if (targetLocalAuthorityId) {
+          await this.ensureLocalAuthorityInGovernorate(
+            targetLocalAuthorityId,
+            targetGovernorateId,
+            transaction,
+          );
         }
 
         let targetArabicName = input.currentNameAr;
@@ -158,11 +210,14 @@ export class VillageService {
           );
         }
 
-        const villageChanges: Partial<Pick<typeof village, 'nameOrigin' | 'governorateId'>> = {};
+        const villageChanges: Partial<
+          Pick<typeof village, 'nameOrigin' | 'governorateId' | 'localAuthorityId'>
+        > = {};
         if (Object.prototype.hasOwnProperty.call(input, 'nameOrigin')) {
           villageChanges.nameOrigin = input.nameOrigin ?? null;
         }
         if (input.governorateId) villageChanges.governorateId = input.governorateId;
+        if (hasLocalAuthorityChange) villageChanges.localAuthorityId = input.localAuthorityId ?? null;
         if (Object.keys(villageChanges).length > 0) {
           await this.repository.updateVillage(village, villageChanges, { transaction });
         }
@@ -182,20 +237,66 @@ export class VillageService {
 
         const updated = await this.repository.findById(id, { transaction });
         if (!updated) throw new NotFoundError('Village not found', 'VILLAGE_NOT_FOUND');
-        return serializeVillage(updated);
+        const after = serializeVillage(updated);
+        await this.audit.record(
+          {
+            actor,
+            action: 'UPDATE',
+            entityType: 'Village',
+            entityId: id,
+            villageId: id,
+            before,
+            after: auditSnapshot(after),
+          },
+          transaction,
+        );
+        return after;
       },
     );
   }
 
-  async delete(id: string): Promise<void> {
+  async delete(id: string, actor: AuditActor): Promise<void> {
     await this.database.transaction(async (transaction) => {
       const village = await this.repository.findEntityById(id, {
         transaction,
         lock: transaction.LOCK.UPDATE,
       });
       if (!village) throw new NotFoundError('Village not found', 'VILLAGE_NOT_FOUND');
+      const snapshot = await this.repository.findById(id, { transaction });
       await this.repository.deleteVillage(village, { transaction });
+      // The audit row has no foreign key to villages, so it outlives the deletion.
+      await this.audit.record(
+        {
+          actor,
+          action: 'DELETE',
+          entityType: 'Village',
+          entityId: id,
+          villageId: id,
+          before: snapshot ? auditSnapshot(serializeVillage(snapshot)) : null,
+        },
+        transaction,
+      );
     });
+  }
+
+  private async ensureLocalAuthorityInGovernorate(
+    localAuthorityId: string,
+    governorateId: string,
+    transaction?: Transaction,
+  ): Promise<void> {
+    const authority = await this.repository.findLocalAuthorityById(localAuthorityId, {
+      transaction,
+    });
+    if (!authority) {
+      throw new NotFoundError('Local authority not found', 'LOCAL_AUTHORITY_NOT_FOUND');
+    }
+    if (authority.governorateId !== governorateId) {
+      throw new AppError(
+        'The local authority belongs to a different governorate than the village',
+        400,
+        'LOCAL_AUTHORITY_GOVERNORATE_MISMATCH',
+      );
+    }
   }
 
   private async ensureGovernorateExists(

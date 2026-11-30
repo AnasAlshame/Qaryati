@@ -246,7 +246,7 @@ describe('Agricultural Product HTTP API', () => {
       .toHaveBeenCalledWith(villageId, {
         nameAr: 'زيتون',
         nameEn: 'Olives',
-      });
+      }, { id: userId, role: expect.stringMatching(/^(ADMIN|EDITOR)$/) });
   });
 
   it('allows ADMIN to create a product', async () => {
@@ -264,7 +264,7 @@ describe('Agricultural Product HTTP API', () => {
     expect(mockAgriculturalProductService.create)
       .toHaveBeenCalledWith(villageId, {
         nameAr: 'زيتون',
-      });
+      }, { id: userId, role: expect.stringMatching(/^(ADMIN|EDITOR)$/) });
   });
 
   it('allows EDITOR to update a product', async () => {
@@ -283,7 +283,7 @@ describe('Agricultural Product HTTP API', () => {
       .toHaveBeenCalledWith(
         villageId,
         productId,
-        { description: 'Updated product' },
+        { description: 'Updated product' }, { id: userId, role: expect.stringMatching(/^(ADMIN|EDITOR)$/) },
       );
   });
 
@@ -298,7 +298,7 @@ describe('Agricultural Product HTTP API', () => {
     expect(response.body).toEqual({});
 
     expect(mockAgriculturalProductService.delete)
-      .toHaveBeenCalledWith(villageId, productId);
+      .toHaveBeenCalledWith(villageId, productId, { id: userId, role: expect.stringMatching(/^(ADMIN|EDITOR)$/) });
   });
 
   it('rejects invalid create data even for ADMIN', async () => {

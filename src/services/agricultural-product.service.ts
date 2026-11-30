@@ -1,4 +1,8 @@
 
+import type { Sequelize, Transaction } from 'sequelize';
+import { sequelize } from '../config/database';
+import type { AuditActor } from '../interfaces/audit.interface';
+import { AuditService, auditService } from './audit.service';
 import { NotFoundError } from '../errors/app-error';
 import type { Pagination } from '../interfaces/pagination.interface';
 import type { AgriculturalProduct } from '../models';
@@ -37,6 +41,8 @@ export class AgriculturalProductService {
   constructor(
     private readonly repository: AgriculturalProductRepository =
       agriculturalProductRepository,
+    private readonly audit: AuditService = auditService,
+    private readonly database: Sequelize = sequelize,
   ) {}
 
   async list(
@@ -94,73 +100,93 @@ export class AgriculturalProductService {
   async create(
     villageId: string,
     input: CreateAgriculturalProductInput,
+    actor: AuditActor,
   ) {
-    await this.ensureVillageExists(villageId);
+    return this.database.transaction(async (transaction) => {
+      await this.ensureVillageExists(villageId, transaction);
 
-    const product = await this.repository.createProduct({
-      villageId,
-      nameAr: input.nameAr,
-      nameEn: input.nameEn ?? null,
-      description: input.description ?? null,
+      const product = await this.repository.createProduct(
+        {
+          villageId,
+          nameAr: input.nameAr,
+          nameEn: input.nameEn ?? null,
+          description: input.description ?? null,
+        },
+        { transaction },
+      );
+      const after = serializeAgriculturalProduct(product);
+      await this.audit.record(
+        { actor, action: 'CREATE', entityType: 'AgriculturalProduct', entityId: product.id, villageId, after },
+        transaction,
+      );
+      return after;
     });
-
-    return serializeAgriculturalProduct(product);
   }
 
   async update(
     villageId: string,
     productId: string,
     input: UpdateAgriculturalProductInput,
+    actor: AuditActor,
   ) {
-    await this.ensureVillageExists(villageId);
+    return this.database.transaction(async (transaction) => {
+      await this.ensureVillageExists(villageId, transaction);
+      const product = await this.findForWrite(villageId, productId, transaction);
+      const before = serializeAgriculturalProduct(product);
 
-    const product = await this.repository.findById(
-      villageId,
-      productId,
-    );
-
-    if (!product) {
-      throw new NotFoundError(
-        'Agricultural product not found',
-        'AGRICULTURAL_PRODUCT_NOT_FOUND',
+      const updated = await this.repository.updateProduct(product, input, { transaction });
+      const after = serializeAgriculturalProduct(updated);
+      await this.audit.record(
+        { actor, action: 'UPDATE', entityType: 'AgriculturalProduct', entityId: productId, villageId, before, after },
+        transaction,
       );
-    }
-
-    const updated = await this.repository.updateProduct(
-      product,
-      input,
-    );
-
-    return serializeAgriculturalProduct(updated);
+      return after;
+    });
   }
 
   async delete(
     villageId: string,
     productId: string,
+    actor: AuditActor,
   ): Promise<void> {
-    await this.ensureVillageExists(villageId);
+    await this.database.transaction(async (transaction) => {
+      await this.ensureVillageExists(villageId, transaction);
+      const product = await this.findForWrite(villageId, productId, transaction);
+      const before = serializeAgriculturalProduct(product);
 
-    const product = await this.repository.findById(
-      villageId,
-      productId,
-    );
+      await this.repository.deleteProduct(product, { transaction });
+      await this.audit.record(
+        { actor, action: 'DELETE', entityType: 'AgriculturalProduct', entityId: productId, villageId, before },
+        transaction,
+      );
+    });
+  }
 
+  private async findForWrite(
+    villageId: string,
+    productId: string,
+    transaction: Transaction,
+  ): Promise<AgriculturalProduct> {
+    const product = await this.repository.findById(villageId, productId, {
+      transaction,
+      lock: transaction.LOCK.UPDATE,
+    });
     if (!product) {
       throw new NotFoundError(
         'Agricultural product not found',
         'AGRICULTURAL_PRODUCT_NOT_FOUND',
       );
     }
-
-    await this.repository.deleteProduct(product);
+    return product;
   }
 
   private async ensureVillageExists(
     villageId: string,
+    transaction?: Transaction,
   ): Promise<void> {
-    const village = await this.repository.findVillageById(
-      villageId,
-    );
+    const village = transaction
+      ? await this.repository.findVillageById(villageId, { transaction })
+      : await this.repository.findVillageById(villageId);
 
     if (!village) {
       throw new NotFoundError(

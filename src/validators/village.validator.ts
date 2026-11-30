@@ -32,6 +32,7 @@ export const createVillageSchema = z.object({
       currentNameEn: englishName.optional(),
       nameOrigin: z.string().trim().max(5000).nullable().optional(),
       governorateId: uuid,
+      localAuthorityId: uuid.nullable().optional(),
     })
     .strict(),
   params: emptyParams,
@@ -45,6 +46,7 @@ export const updateVillageSchema = z.object({
       currentNameEn: englishName.nullable().optional(),
       nameOrigin: z.string().trim().max(5000).nullable().optional(),
       governorateId: uuid.optional(),
+      localAuthorityId: uuid.nullable().optional(),
     })
     .strict()
     .refine((body) => Object.keys(body).length > 0, {
@@ -69,6 +71,7 @@ export const listVillagesSchema = z.object({
       limit: z.coerce.number().int().min(1).max(100).default(20),
       search: z.string().trim().min(1).max(100).optional(),
       governorateId: uuid.optional(),
+      localAuthorityId: uuid.optional(),
       sort: z.enum(['name', 'createdAt', 'updatedAt']).default('name'),
       order: z.enum(['asc', 'desc']).default('asc'),
     })

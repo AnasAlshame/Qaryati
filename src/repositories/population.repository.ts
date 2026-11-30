@@ -1,6 +1,12 @@
+import type { Transaction } from 'sequelize';
 import { sequelize } from '../config/database';
 import type { PopulationInput } from '../validators/population.validator';
 import { initializeModels, PopulationRecord, Source } from '../models';
+
+interface WriteOptions {
+  transaction?: Transaction;
+  lock?: Transaction['LOCK'][keyof Transaction['LOCK']];
+}
 
 export class PopulationRepository {
   findByVillage(villageId: string, logging?: (sql: string) => void) {
@@ -21,28 +27,29 @@ export class PopulationRepository {
     });
   }
 
-  findById(id: string) {
+  findById(id: string, options: WriteOptions = {}) {
     initializeModels(sequelize);
-    return PopulationRecord.findByPk(id);
+    return PopulationRecord.findByPk(id, options);
   }
 
-  create(values: PopulationInput) {
+  create(values: PopulationInput, options: WriteOptions = {}) {
     initializeModels(sequelize);
-    return PopulationRecord.create(values);
+    return PopulationRecord.create(values, { transaction: options.transaction });
   }
 
-  async replace(id: string, values: PopulationInput) {
+  async replace(id: string, values: PopulationInput, options: WriteOptions = {}) {
     initializeModels(sequelize);
     const [, records] = await PopulationRecord.update(values, {
       where: { id },
       returning: true,
+      transaction: options.transaction,
     });
     return records[0];
   }
 
-  delete(id: string) {
+  delete(id: string, options: WriteOptions = {}) {
     initializeModels(sequelize);
-    return PopulationRecord.destroy({ where: { id } });
+    return PopulationRecord.destroy({ where: { id }, transaction: options.transaction });
   }
 }
 

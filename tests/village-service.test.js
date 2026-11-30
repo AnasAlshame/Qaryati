@@ -1,3 +1,4 @@
+const { createAudit, createDatabase } = require('./helpers/service-doubles');
 const {
   VillageService,
 } = require('../src/services/village.service');
@@ -22,6 +23,7 @@ const detailedVillage = (overrides = {}) => ({
 });
 
 const buildSubject = () => {
+  const audit = createAudit();
   const transaction = { LOCK: { UPDATE: 'UPDATE' } };
   const database = {
     transaction: jest.fn((options, callback) => {
@@ -46,7 +48,8 @@ const buildSubject = () => {
   };
 
   return {
-    service: new VillageService(repository, database),
+    service: new VillageService(repository, database, audit),
+    audit,
     repository,
     database,
     transaction,
@@ -103,7 +106,7 @@ describe('VillageService', () => {
 
     expect(database.transaction).toHaveBeenCalledTimes(1);
     expect(repository.createVillage).toHaveBeenCalledWith(
-      { governorateId, nameOrigin: null },
+      { governorateId, localAuthorityId: null, nameOrigin: null },
       { transaction },
     );
     expect(repository.createNames).toHaveBeenCalledWith(

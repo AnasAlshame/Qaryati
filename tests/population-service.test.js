@@ -1,3 +1,4 @@
+const { createAudit, createDatabase } = require('./helpers/service-doubles');
 const { UniqueConstraintError } = require('sequelize');
 const { PopulationService } = require('../src/services/population.service');
 
@@ -8,6 +9,7 @@ describe('PopulationService', () => {
   let villages;
   let sources;
   let service;
+  let audit;
 
   beforeEach(() => {
     repository = {
@@ -16,7 +18,8 @@ describe('PopulationService', () => {
     };
     villages = { findEntityById: jest.fn().mockResolvedValue({ id: 'village' }) };
     sources = { findById: jest.fn().mockResolvedValue({ id: 'source' }) };
-    service = new PopulationService(repository, villages, sources);
+    audit = createAudit();
+    service = new PopulationService(repository, villages, sources, audit, createDatabase());
   });
 
   it('requires an existing village', async () => {

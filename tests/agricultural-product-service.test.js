@@ -1,3 +1,4 @@
+const { createAudit, createDatabase } = require('./helpers/service-doubles');
 
 const {
   AgriculturalProductService,
@@ -18,6 +19,7 @@ const makeProduct = (overrides = {}) => ({
 });
 
 const buildSubject = () => {
+  const audit = createAudit();
   const repository = {
     findVillageById: jest.fn().mockResolvedValue({ id: villageId }),
     findPageByVillage: jest.fn(),
@@ -38,8 +40,9 @@ const buildSubject = () => {
   repository.deleteProduct.mockResolvedValue(1);
 
   return {
-    service: new AgriculturalProductService(repository),
+    service: new AgriculturalProductService(repository, audit, createDatabase()),
     repository,
+    audit,
   };
 };
 
@@ -123,7 +126,7 @@ describe('AgriculturalProductService', () => {
       nameAr: 'زيتون',
       nameEn: null,
       description: null,
-    });
+    }, expect.objectContaining({ transaction: expect.anything() }));
 
     expect(result.villageId).toBe(villageId);
   });
@@ -139,7 +142,7 @@ describe('AgriculturalProductService', () => {
 
     expect(repository.updateProduct).toHaveBeenCalledWith(
       expect.objectContaining({ id: productId }),
-      { description: 'Local agricultural product' },
+      { description: 'Local agricultural product' }, expect.objectContaining({ transaction: expect.anything() }),
     );
 
     expect(result.description).toBe('Local agricultural product');
@@ -170,10 +173,11 @@ describe('AgriculturalProductService', () => {
     expect(repository.findById).toHaveBeenCalledWith(
       villageId,
       productId,
+      expect.objectContaining({ transaction: expect.anything(), lock: 'UPDATE' }),
     );
 
     expect(repository.deleteProduct).toHaveBeenCalledWith(
-      expect.objectContaining({ id: productId }),
+      expect.objectContaining({ id: productId }), expect.objectContaining({ transaction: expect.anything() }),
     );
   });
 

@@ -127,11 +127,21 @@ describe('System-wide access control (real JWT, real PostgreSQL)', () => {
 
     it('rejects EDITOR tokens on ADMIN-only endpoints', async () => {
       const adminOnly = protectedEndpoints().filter(({ policy }) => policy === 'ADMIN');
-      expect(adminOnly.map(({ key }) => key)).toEqual(['DELETE /villages/:id']);
+      expect(adminOnly.map(({ key }) => key).sort()).toEqual([
+        'DELETE /villages/:id',
+        'GET /audit-logs',
+        'GET /users',
+        'PATCH /users/:id',
+      ]);
 
-      const response = await send('DELETE', `/villages/${villageId}`, editor.auth);
-
-      expect(response.status).toBe(403);
+      for (const { key, method, template } of adminOnly) {
+        const response = await send(method, resolvePath(template), editor.auth, { role: 'ADMIN' });
+        expect({ key, status: response.status, body: response.body }).toEqual({
+          key,
+          status: 403,
+          body: FORBIDDEN_BODY,
+        });
+      }
       expect((await send('GET', `/villages/${villageId}`)).status).toBe(200);
     });
   });

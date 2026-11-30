@@ -1,3 +1,4 @@
+const { createAudit, createDatabase } = require('./helpers/service-doubles');
 const {
   VillageNameService,
 } = require('../src/services/village-name.service');
@@ -26,6 +27,7 @@ const nameEntity = (overrides = {}) => ({
 });
 
 const buildSubject = () => {
+  const audit = createAudit();
   const transaction = { LOCK: { UPDATE: 'UPDATE' } };
   const database = {
     transaction: jest.fn((options, callback) => {
@@ -43,7 +45,8 @@ const buildSubject = () => {
     deleteName: jest.fn(),
   };
   return {
-    service: new VillageNameService(repository, database),
+    service: new VillageNameService(repository, database, audit),
+    audit,
     repository,
     transaction,
   };

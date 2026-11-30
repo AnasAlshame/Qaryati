@@ -10,6 +10,17 @@ const PERMISSION_MATRIX = {
   'POST /auth/login': 'PUBLIC',
   'GET /auth/me': 'AUTHENTICATED',
 
+  'GET /users': 'ADMIN',
+  'PATCH /users/:id': 'ADMIN',
+  'GET /audit-logs': 'ADMIN',
+
+  'GET /governorates': 'PUBLIC',
+  'GET /local-authorities': 'PUBLIC',
+  'POST /local-authorities': 'EDITOR',
+  'GET /local-authorities/:id': 'PUBLIC',
+  'PATCH /local-authorities/:id': 'EDITOR',
+  'DELETE /local-authorities/:id': 'EDITOR',
+
   'GET /villages': 'PUBLIC',
   'POST /villages': 'EDITOR',
   'GET /villages/:id': 'PUBLIC',

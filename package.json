@@ -23,7 +23,9 @@
     "db:migrate:undo": "sequelize-cli db:migrate:undo",
     "db:seed": "sequelize-cli db:seed:all",
     "db:seed:undo": "sequelize-cli db:seed:undo:all",
-    "db:test:create": "cross-env NODE_ENV=test node scripts/verify-test-database.js && cross-env NODE_ENV=test sequelize-cli db:create --env test"
+    "db:test:create": "cross-env NODE_ENV=test node scripts/verify-test-database.js && cross-env NODE_ENV=test sequelize-cli db:create --env test",
+    "admin:bootstrap": "node dist/cli/bootstrap-admin.js",
+    "admin:bootstrap:dev": "tsx src/cli/bootstrap-admin.ts"
   },
   "dependencies": {
     "dotenv": "^16.4.7",

@@ -92,6 +92,42 @@ export class UserRepository {
 
     return User.create(values, options);
   }
+
+  findPage(filters: { offset: number; limit: number; roleId?: string; isActive?: boolean }) {
+    this.initializeModels();
+
+    return User.findAndCountAll({
+      where: {
+        ...(filters.roleId ? { roleId: filters.roleId } : {}),
+        ...(filters.isActive === undefined ? {} : { isActive: filters.isActive }),
+      },
+      include: [{ model: Role, as: 'role', attributes: ['id', 'code'] }],
+      order: [
+        ['createdAt', 'ASC'],
+        ['id', 'ASC'],
+      ],
+      offset: filters.offset,
+      limit: filters.limit,
+    });
+  }
+
+  findByIdForUpdate(id: string, transaction: Transaction) {
+    this.initializeModels();
+
+    return User.findByPk(id, {
+      include: [{ model: Role, as: 'role', attributes: ['id', 'code'] }],
+      transaction,
+      lock: { level: transaction.LOCK.UPDATE, of: User },
+    });
+  }
+
+  updateUser(
+    user: User,
+    values: { roleId?: string; isActive?: boolean },
+    options: QueryOptions = {},
+  ) {
+    return user.update(values, options);
+  }
 }
 
 export const userRepository = new UserRepository();

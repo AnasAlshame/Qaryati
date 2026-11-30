@@ -1,6 +1,7 @@
 import { Sequelize, Transaction } from 'sequelize';
 import { sequelize } from '../config/database';
 import { ConflictError, NotFoundError } from '../errors/app-error';
+import type { AuditActor } from '../interfaces/audit.interface';
 import type {
   UpdateVillageNameInput,
   VillageNameInput,
@@ -10,6 +11,7 @@ import {
   VillageNameRepository,
   villageNameRepository,
 } from '../repositories/village-name.repository';
+import { AuditService, auditService } from './audit.service';
 
 interface VillageNamePlain {
   id: string;
@@ -42,6 +44,7 @@ export class VillageNameService {
   constructor(
     private readonly repository: VillageNameRepository = villageNameRepository,
     private readonly database: Sequelize = sequelize,
+    private readonly audit: AuditService = auditService,
   ) {}
 
   async list(villageId: string) {
@@ -50,7 +53,7 @@ export class VillageNameService {
     return names.map(serializeName);
   }
 
-  async create(villageId: string, input: VillageNameInput) {
+  async create(villageId: string, input: VillageNameInput, actor: AuditActor) {
     return this.database.transaction(
       { isolationLevel: Transaction.ISOLATION_LEVELS.SERIALIZABLE },
       async (transaction) => {
@@ -60,12 +63,22 @@ export class VillageNameService {
           { villageId, ...input },
           { transaction },
         );
-        return serializeName(villageName);
+        const after = serializeName(villageName);
+        await this.audit.record(
+          { actor, action: 'CREATE', entityType: 'VillageName', entityId: after.id, villageId, after },
+          transaction,
+        );
+        return after;
       },
     );
   }
 
-  async update(villageId: string, nameId: string, input: UpdateVillageNameInput) {
+  async update(
+    villageId: string,
+    nameId: string,
+    input: UpdateVillageNameInput,
+    actor: AuditActor,
+  ) {
     return this.database.transaction(
       { isolationLevel: Transaction.ISOLATION_LEVELS.SERIALIZABLE },
       async (transaction) => {
@@ -79,6 +92,7 @@ export class VillageNameService {
           throw new NotFoundError('Village name not found', 'VILLAGE_NAME_NOT_FOUND');
         }
 
+        const before = serializeName(villageName);
         const candidate: VillageNameInput = {
           name: input.name ?? villageName.name,
           language: input.language ?? villageName.language,
@@ -88,12 +102,17 @@ export class VillageNameService {
         const updated = await this.repository.updateName(villageName, input, {
           transaction,
         });
-        return serializeName(updated);
+        const after = serializeName(updated);
+        await this.audit.record(
+          { actor, action: 'UPDATE', entityType: 'VillageName', entityId: nameId, villageId, before, after },
+          transaction,
+        );
+        return after;
       },
     );
   }
 
-  async delete(villageId: string, nameId: string): Promise<void> {
+  async delete(villageId: string, nameId: string, actor: AuditActor): Promise<void> {
     await this.database.transaction(async (transaction) => {
       await this.ensureVillageExists(villageId, transaction);
       const villageName = await this.repository.findManageableNameById(
@@ -104,7 +123,12 @@ export class VillageNameService {
       if (!villageName) {
         throw new NotFoundError('Village name not found', 'VILLAGE_NAME_NOT_FOUND');
       }
+      const before = serializeName(villageName);
       await this.repository.deleteName(villageName, { transaction });
+      await this.audit.record(
+        { actor, action: 'DELETE', entityType: 'VillageName', entityId: nameId, villageId, before },
+        transaction,
+      );
     });
   }
 

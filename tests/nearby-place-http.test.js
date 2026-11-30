@@ -25,7 +25,7 @@ jest.mock('../src/services/nearby-place.service', () => ({
 }));
 
 const request = require('supertest');
-const { bearer } = require('./helpers/auth');
+const { bearer, actorOf } = require('./helpers/auth');
 const { app } = require('../src/app');
 const { ConflictError } = require('../src/errors/app-error');
 
@@ -62,7 +62,7 @@ describe('Nearby places HTTP API', () => {
 
       expect(response.status).toBe(201);
       expect(response.body).toEqual({ success: true, data: mockPlace });
-      expect(mockNearbyPlaceService.create).toHaveBeenCalledWith(villageId, body);
+      expect(mockNearbyPlaceService.create).toHaveBeenCalledWith(villageId, body, actorOf('EDITOR'));
     });
 
     it.each([
@@ -114,7 +114,7 @@ describe('Nearby places HTTP API', () => {
       expect(response.body.data.distanceKm).toBe(6);
       expect(mockNearbyPlaceService.update).toHaveBeenCalledWith(villageId, placeId, {
         distanceKm: 6,
-      });
+      }, actorOf('EDITOR'));
     });
 
     it('rejects an empty PATCH body', async () => {
@@ -154,7 +154,7 @@ describe('Nearby places HTTP API', () => {
 
       expect(response.status).toBe(204);
       expect(response.body).toEqual({});
-      expect(mockNearbyPlaceService.delete).toHaveBeenCalledWith(villageId, placeId);
+      expect(mockNearbyPlaceService.delete).toHaveBeenCalledWith(villageId, placeId, actorOf('EDITOR'));
     });
 
     it('validates the place UUID', async () => {

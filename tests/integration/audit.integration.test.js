@@ -79,6 +79,10 @@ describe('Audit trail integration', () => {
       .set('Authorization', editor.auth)
       .send({ currentNameAr: 'قرية تدقيق', governorateId: FIXTURE_GOVERNORATE_ID });
     villageId = village.body.data.id;
+    // Creating the fixture village is itself audited; start each test from an empty
+    // trail so assertions count only the write under test. TRUNCATE is allowed on
+    // disposable test databases; UPDATE/DELETE are blocked by the append-only trigger.
+    await sequelize.query('TRUNCATE TABLE "audit_logs"');
   });
 
   afterEach(() => {
@@ -196,7 +200,12 @@ describe('Audit trail integration', () => {
 
     expect(deleted.status).toBe(204);
     expect(await HeritageItem.count()).toBe(0);
-    expect(await AuditLog.count({ where: { villageId } })).toBe(1);
+    // The heritage entry survives, and the village deletion itself is now audited too.
+    const kept = await AuditLog.findAll({ where: { villageId }, order: [['createdAt', 'ASC']], raw: true });
+    expect(kept.map(({ entityType, action }) => [entityType, action])).toEqual([
+      ['HeritageItem', 'CREATE'],
+      ['Village', 'DELETE'],
+    ]);
   });
 
   it('lets other modules record changes and redacts sensitive fields in PostgreSQL', async () => {

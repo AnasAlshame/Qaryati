@@ -5,6 +5,7 @@ import {
   NotFoundError,
   RequestValidationError,
 } from '../errors/app-error';
+import type { AuditActor } from '../interfaces/audit.interface';
 import type {
   CreateNearbyPlaceInput,
   NearbyPlaceValues,
@@ -14,11 +15,13 @@ import {
   NearbyPlaceRepository,
   nearbyPlaceRepository,
 } from '../repositories/nearby-place.repository';
+import { AuditService, auditService } from './audit.service';
 
 export class NearbyPlaceService {
   constructor(
     private readonly repository: NearbyPlaceRepository = nearbyPlaceRepository,
     private readonly database: Sequelize = sequelize,
+    private readonly audit: AuditService = auditService,
   ) {}
 
   private async validateRelatedVillage(
@@ -97,7 +100,7 @@ export class NearbyPlaceService {
     return places.map((place) => this.serialize(place));
   }
 
-  async create(villageId: string, input: CreateNearbyPlaceInput) {
+  async create(villageId: string, input: CreateNearbyPlaceInput, actor: AuditActor) {
     return this.database.transaction(
       { isolationLevel: Transaction.ISOLATION_LEVELS.SERIALIZABLE },
       async (transaction) => {
@@ -138,8 +141,13 @@ export class NearbyPlaceService {
         const saved = await this.repository.createNearbyPlace(values, {
           transaction,
         });
+        const after = this.serialize(saved);
+        await this.audit.record(
+          { actor, action: 'CREATE', entityType: 'NearbyPlace', entityId: saved.id, villageId, after },
+          transaction,
+        );
 
-        return this.serialize(saved);
+        return after;
       },
     );
   }
@@ -148,6 +156,7 @@ export class NearbyPlaceService {
     villageId: string,
     placeId: string,
     input: Partial<CreateNearbyPlaceInput>,
+    actor: AuditActor,
   ) {
     return this.database.transaction(
       { isolationLevel: Transaction.ISOLATION_LEVELS.SERIALIZABLE },
@@ -172,6 +181,7 @@ export class NearbyPlaceService {
           );
         }
 
+        const before = this.serialize(place);
         // Validate the final state of the record, not just the changed fields.
         const targetName =
           input.name !== undefined ? input.name.trim() : place.name;
@@ -217,13 +227,18 @@ export class NearbyPlaceService {
           values,
           { transaction },
         );
+        const after = this.serialize(updated);
+        await this.audit.record(
+          { actor, action: 'UPDATE', entityType: 'NearbyPlace', entityId: placeId, villageId, before, after },
+          transaction,
+        );
 
-        return this.serialize(updated);
+        return after;
       },
     );
   }
 
-  async delete(villageId: string, placeId: string): Promise<void> {
+  async delete(villageId: string, placeId: string, actor: AuditActor): Promise<void> {
     await this.database.transaction(async (transaction) => {
       const place = await this.repository.findById(placeId, {
         transaction,
@@ -237,7 +252,12 @@ export class NearbyPlaceService {
         );
       }
 
+      const before = this.serialize(place);
       await this.repository.deleteNearbyPlace(place, { transaction });
+      await this.audit.record(
+        { actor, action: 'DELETE', entityType: 'NearbyPlace', entityId: placeId, villageId, before },
+        transaction,
+      );
     });
   }
 }

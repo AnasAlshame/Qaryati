@@ -10,7 +10,7 @@ jest.mock('../src/services/village-name.service', () => ({
 }));
 
 const request = require('supertest');
-const { bearer } = require('./helpers/auth');
+const { bearer, actorOf } = require('./helpers/auth');
 const { app } = require('../src/app');
 
 const villageId = '11111111-1111-4111-8111-111111111111';
@@ -55,7 +55,7 @@ describe('Village Names HTTP API', () => {
 
     expect(response.status).toBe(201);
     expect(response.body).toEqual({ success: true, data: nameRecord });
-    expect(mockVillageNameService.create).toHaveBeenCalledWith(villageId, body);
+    expect(mockVillageNameService.create).toHaveBeenCalledWith(villageId, body, actorOf('EDITOR'));
   });
 
   it('rejects CURRENT because it is owned by Village CRUD', async () => {
@@ -89,7 +89,7 @@ describe('Village Names HTTP API', () => {
     expect(mockVillageNameService.update).toHaveBeenCalledWith(
       villageId,
       nameId,
-      { type: 'HISTORICAL' },
+      { type: 'HISTORICAL' }, actorOf('EDITOR'),
     );
   });
 
@@ -109,6 +109,6 @@ describe('Village Names HTTP API', () => {
     ).set('Authorization', bearer());
 
     expect(response.status).toBe(204);
-    expect(mockVillageNameService.delete).toHaveBeenCalledWith(villageId, nameId);
+    expect(mockVillageNameService.delete).toHaveBeenCalledWith(villageId, nameId, actorOf('EDITOR'));
   });
 });

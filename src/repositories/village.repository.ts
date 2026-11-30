@@ -12,6 +12,7 @@ import { sequelize } from '../config/database';
 import {
   Governorate,
   initializeModels,
+  LocalAuthority,
   Village,
   VillageName,
   VILLAGE_NAME_TYPES,
@@ -48,6 +49,12 @@ export class VillageRepository {
         attributes: ['id', 'nameAr', 'nameEn'],
       },
       {
+        model: LocalAuthority,
+        as: 'localAuthority',
+        attributes: ['id', 'nameAr', 'nameEn', 'authorityType'],
+        required: false,
+      },
+      {
         model: VillageName,
         as: 'names',
         attributes: ['id', 'name', 'language', 'type', 'createdAt', 'updatedAt'],
@@ -60,17 +67,26 @@ export class VillageRepository {
     return Governorate.findByPk(id, options);
   }
 
+  findLocalAuthorityById(id: string, options: QueryOptions = {}) {
+    this.initializeModels();
+    return LocalAuthority.findByPk(id, options);
+  }
+
   async findPage({
     offset,
     limit,
     search,
     governorateId,
+    localAuthorityId,
     sort,
     order,
   }: PageOptions): Promise<{ rows: Village[]; count: number }> {
     this.initializeModels();
 
-    const villageWhere = governorateId ? { governorateId } : {};
+    const villageWhere = {
+      ...(governorateId ? { governorateId } : {}),
+      ...(localAuthorityId ? { localAuthorityId } : {}),
+    };
     // Treat user input as literal text, not as PostgreSQL LIKE wildcards.
     const searchPattern = search ? `%${search.replace(/[%_\\]/g, '\\$&')}%` : undefined;
     const searchInclude: Includeable[] = searchPattern
@@ -190,7 +206,7 @@ export class VillageRepository {
   }
 
   createVillage(
-    values: { governorateId: string; nameOrigin: string | null },
+    values: { governorateId: string; localAuthorityId: string | null; nameOrigin: string | null },
     options: QueryOptions = {},
   ) {
     this.initializeModels();
@@ -212,7 +228,7 @@ export class VillageRepository {
 
   updateVillage(
     village: Village,
-    values: Partial<Pick<Village, 'nameOrigin' | 'governorateId'>>,
+    values: Partial<Pick<Village, 'nameOrigin' | 'governorateId' | 'localAuthorityId'>>,
     options: QueryOptions = {},
   ) {
     return village.update(values, options);

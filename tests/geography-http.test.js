@@ -34,7 +34,7 @@ jest.mock('../src/services/geography-suggestion.service', () => ({
 }));
 
 const request = require('supertest');
-const { bearer } = require('./helpers/auth');
+const { bearer, actorOf } = require('./helpers/auth');
 const { app } = require('../src/app');
 const { NotFoundError } = require('../src/errors/app-error');
 const {
@@ -64,7 +64,7 @@ describe('Geography HTTP API', () => {
 
       expect(response.status).toBe(201);
       expect(response.body).toEqual({ success: true, data: mockGeography });
-      expect(mockGeographyService.upsert).toHaveBeenCalledWith(villageId, validBody);
+      expect(mockGeographyService.upsert).toHaveBeenCalledWith(villageId, validBody, actorOf('EDITOR'));
     });
 
     it('replaces an existing record and returns 200', async () => {

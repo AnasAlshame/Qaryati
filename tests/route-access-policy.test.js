@@ -23,6 +23,9 @@ const { populationRouter } = require('../src/routes/population.routes');
 const { historyRouter } = require('../src/routes/history.routes');
 const { heritageRouter } = require('../src/routes/heritage.routes');
 const { landmarkRouter } = require('../src/routes/landmark.routes');
+const { governorateRouter, localAuthorityRouter } = require('../src/routes/local-authority.routes');
+const { userRouter } = require('../src/routes/user.routes');
+const { auditRouter } = require('../src/routes/audit.routes');
 const { requireAuthentication } = require('../src/middleware/require-authentication');
 const { requireAdmin, requireEditor } = require('../src/middleware/access-policy');
 
@@ -40,6 +43,10 @@ const MOUNTS = new Map([
   [historyRouter, '/history'],
   [heritageRouter, '/heritage'],
   [landmarkRouter, '/landmarks'],
+  [governorateRouter, '/governorates'],
+  [localAuthorityRouter, '/local-authorities'],
+  [userRouter, '/users'],
+  [auditRouter, '/audit-logs'],
 ]);
 
 const { PERMISSION_MATRIX } = require('./helpers/permission-matrix');

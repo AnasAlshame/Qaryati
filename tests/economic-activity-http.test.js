@@ -209,7 +209,7 @@ describe('Economy HTTP API', () => {
       {
         nameAr: 'صناعة الصابون',
         sector: 'INDUSTRY',
-      },
+      }, { id: userId, role: expect.stringMatching(/^(ADMIN|EDITOR)$/) },
     );
   });
 
@@ -225,7 +225,7 @@ describe('Economy HTTP API', () => {
     expect(mockEconomicActivityService.update).toHaveBeenCalledWith(
       villageId,
       activityId,
-      { sector: 'CRAFTS' },
+      { sector: 'CRAFTS' }, { id: userId, role: expect.stringMatching(/^(ADMIN|EDITOR)$/) },
     );
   });
 
@@ -239,7 +239,7 @@ describe('Economy HTTP API', () => {
     expect(response.status).toBe(204);
     expect(mockEconomicActivityService.delete).toHaveBeenCalledWith(
       villageId,
-      activityId,
+      activityId, { id: userId, role: expect.stringMatching(/^(ADMIN|EDITOR)$/) },
     );
   });
 

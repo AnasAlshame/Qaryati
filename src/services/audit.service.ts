@@ -1,9 +1,11 @@
 import type { Transaction } from 'sequelize';
 import { AppError } from '../errors/app-error';
 import type { AuditEntry } from '../interfaces/audit.interface';
+import type { Pagination } from '../interfaces/pagination.interface';
 import {
   AuditLogRepository,
   auditLogRepository,
+  type AuditLogFilters,
 } from '../repositories/audit-log.repository';
 
 export const REDACTED = '[REDACTED]';
@@ -83,3 +85,25 @@ export class AuditService {
 }
 
 export const auditService = new AuditService();
+
+export interface ListAuditLogsInput extends AuditLogFilters {
+  page: number;
+  limit: number;
+}
+
+/** Read side of the audit trail (ADMIN only at the route level). */
+export const listAuditLogs = async (
+  input: ListAuditLogsInput,
+  repository: AuditLogRepository = auditLogRepository,
+): Promise<{ entries: unknown[]; pagination: Pagination }> => {
+  const { page, limit, ...filters } = input;
+  const { rows, count } = await repository.findPage({
+    ...filters,
+    offset: (page - 1) * limit,
+    limit,
+  });
+  return {
+    entries: rows.map((row) => row.get({ plain: true })),
+    pagination: { page, limit, totalItems: count, totalPages: Math.ceil(count / limit) },
+  };
+};
