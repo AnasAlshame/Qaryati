@@ -1,4 +1,4 @@
-services:
+﻿services:
   api:
     build:
       context: .
@@ -16,6 +16,7 @@ services:
       DB_LOGGING: ${DB_LOGGING:-false}
       DB_SSL: "false"
       DB_POOL_MAX: ${DB_POOL_MAX:-10}
+      JWT_SECRET: ${JWT_SECRET:?Set JWT_SECRET in .env}
     ports:
       - "127.0.0.1:${PORT:-3000}:3000"
     volumes:

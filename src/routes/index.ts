@@ -1,8 +1,12 @@
-import { Router } from 'express';
+﻿import { Router } from 'express';
 import { healthRouter } from './health.routes';
 import { villageRouter } from './village.routes';
 import { geographyRouter } from './geography.routes';
 import { nearbyPlaceRouter } from './nearby-place.routes';
+import { agriculturalProductRouter } from './agricultural-product.routes';
+import { authRouter } from './auth.routes';
+import { economyRouter } from './economy.routes';
+import { facilityRouter } from './facility.routes';
 import { sendSuccess } from '../utils/api-response';
 
 export const apiRouter = Router();
@@ -12,6 +16,20 @@ apiRouter.get('/', (_req, res) =>
 );
 
 apiRouter.use('/health', healthRouter);
+
+apiRouter.use('/auth', authRouter);
+
+apiRouter.use('/economy', economyRouter);
+
+apiRouter.use('/facilities', facilityRouter);
+
+apiRouter.use(
+  '/villages/:villageId/agricultural-products',
+  agriculturalProductRouter,
+);
+
 apiRouter.use('/villages', villageRouter);
+
 apiRouter.use('/geography', geographyRouter);
+
 apiRouter.use('/nearby-places', nearbyPlaceRouter);
