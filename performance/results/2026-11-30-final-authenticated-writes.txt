@@ -1,0 +1,30 @@
+
+     ✓ status 201
+     ✓ status 200
+
+     checks.........................: 100.00% 1893 out of 1893
+     data_received..................: 2.1 MB  31 kB/s
+     data_sent......................: 1.1 MB  15 kB/s
+     dropped_iterations.............: 0       0/s
+     ✓ { scenario:steady }..........: 0       0/s
+     http_req_blocked...............: avg=31.61µs min=2.17µs  med=3.77µs  max=4.19ms   p(90)=8.33µs   p(95)=10.08µs 
+     http_req_connecting............: avg=24.96µs min=0s      med=0s      max=3.98ms   p(90)=0s       p(95)=0s      
+     http_req_duration..............: avg=9.48ms  min=5.54ms  med=8.32ms  max=89.24ms  p(90)=13.62ms  p(95)=14.51ms 
+       { expected_response:true }...: avg=9.48ms  min=5.54ms  med=8.32ms  max=89.24ms  p(90)=13.62ms  p(95)=14.51ms 
+     ✓ { scenario:steady }..........: avg=9.39ms  min=5.54ms  med=8.27ms  max=19.82ms  p(90)=13.53ms  p(95)=14.44ms 
+     http_req_failed................: 0.00%   0 out of 1894
+     http_req_receiving.............: avg=78.91µs min=38.09µs med=72.82µs max=566.77µs p(90)=104.97µs p(95)=121.91µs
+     http_req_sending...............: avg=31.77µs min=7.74µs  med=24.9µs  max=745.43µs p(90)=61.55µs  p(95)=76.45µs 
+     http_req_tls_handshaking.......: avg=0s      min=0s      med=0s      max=0s       p(90)=0s       p(95)=0s      
+     http_req_waiting...............: avg=9.37ms  min=5.46ms  med=8.21ms  max=88.95ms  p(90)=13.48ms  p(95)=14.36ms 
+     http_reqs......................: 1894    27.010746/s
+     iteration_duration.............: avg=29.11ms min=19.52ms med=28.78ms max=51.93ms  p(90)=33.62ms  p(95)=35.26ms 
+     iterations.....................: 631     8.998828/s
+   ✓ steady_errors..................: 0.00%   0 out of 1803
+   ✓ steady_requests................: 1803    25.712975/s
+     vus............................: 1       min=0            max=1 
+     vus_max........................: 20      min=20           max=20
+     write_create_population........: avg=7.68ms  min=5.54ms  med=7.4ms   max=20.93ms  p(90)=9.19ms   p(95)=9.9ms   
+     write_create_source............: avg=12.51ms min=6.23ms  med=12.68ms max=19.82ms  p(90)=14.82ms  p(95)=15.4ms  
+     write_update_population........: avg=8.13ms  min=5.88ms  med=7.83ms  max=16.5ms   p(90)=10.01ms  p(95)=10.96ms 
+

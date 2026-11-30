@@ -191,9 +191,17 @@ describe('Administrative structure (governorates and local authorities)', () => 
   it('re-runs the governorate seeder without failing when rows already exist', async () => {
     await expect(governorateSeeder.up(sequelize.getQueryInterface(), sequelize.constructor)).resolves.not.toThrow();
     await expect(governorateSeeder.up(sequelize.getQueryInterface(), sequelize.constructor)).resolves.not.toThrow();
-    const [[{ n }]] = await sequelize.query(
-      "SELECT count(*)::int AS n FROM governorates WHERE id::text LIKE '10000000-0000-4000-8000-0000000000%'",
+    // Rows may already exist under other IDs (e.g. test fixtures reusing official names);
+    // the seeder must neither fail nor create duplicates: each official governorate
+    // exists exactly once by name.
+    const [rows] = await sequelize.query(
+      `SELECT name_en, count(*)::int AS n FROM governorates
+       WHERE name_en IN ('Jenin','Tubas and the Northern Valleys','Tulkarm','Nablus','Qalqiliya','Salfit',
+         'Ramallah and Al-Bireh','Jericho and Al Aghwar','Jerusalem','Bethlehem','Hebron','North Gaza',
+         'Gaza','Deir Al-Balah','Khan Yunis','Rafah')
+       GROUP BY name_en`,
     );
-    expect(n).toBe(16);
+    expect(rows).toHaveLength(16);
+    expect(rows.every(({ n }) => n === 1)).toBe(true);
   });
 });

@@ -100,6 +100,19 @@ Per-step write latency over the whole run, including warm-up:
 | `POST /population` | 8.80 ms | 12.62 ms |
 | `PUT /population/:id` | 9.01 ms | 12.56 ms |
 
+## Final release re-run (same scenarios, final build)
+
+Both scenarios were re-run during release qualification on the final code (after the Prompt 6 and 7 changes), with the same fixtures and workload. Raw output: [`2026-11-30-final-read.txt`](../performance/results/2026-11-30-final-read.txt), [`2026-11-30-final-authenticated-writes.txt`](../performance/results/2026-11-30-final-authenticated-writes.txt).
+
+| Steady phase | Read-heavy | Authenticated write |
+|---|---|---|
+| Completed | 2,401 requests (40 req/s) | 1,803 writes (30 writes/s), checks 100% (1,893/1,893) |
+| Average | 19.29 ms | 9.39 ms |
+| p90 / p95 | 23.46 ms / **24.69 ms** | 13.53 ms / **14.44 ms** |
+| Max | 38.45 ms | 19.82 ms |
+| Errors / dropped | 0% / 0 | 0% / 0 |
+| Thresholds | all passed | all passed |
+
 ## Read optimization: before and after, reproduced
 
 The team's earlier analysis ([population-performance.md](population-performance.md)) found that building Sequelize model instances for a 500-row response dominated application time. The fix was to read with `raw: true, nest: true` in `PopulationRepository.findByVillage`. To verify that finding on the integrated system, both variants were run with the identical fixture, workload and machine. The "before" build removed only those two options and was rebuilt; the code was then restored and rebuilt.
