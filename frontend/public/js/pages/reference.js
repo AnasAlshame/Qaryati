@@ -30,7 +30,7 @@ export const renderSources = (view) => {
     ],
     fields: () => [
       { name: 'title', label: 'Title', required: true, wide: true },
-      { name: 'url', label: 'URL', placeholder: 'https://…' },
+      { name: 'url', label: 'URL', placeholder: 'https://…', hint: 'Give a URL, a reference, or both (at least one is required).' },
       { name: 'reference', label: 'Reference', placeholder: 'Edition, page, table…' },
     ],
     create: (body) => api.post('/sources', body),

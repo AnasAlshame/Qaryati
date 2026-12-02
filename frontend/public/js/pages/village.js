@@ -418,7 +418,7 @@ const population = async (root, village) => {
                 title: 'New source',
                 fields: [
                   { name: 'title', label: 'Title', required: true },
-                  { name: 'url', label: 'URL', placeholder: 'https://…' },
+                  { name: 'url', label: 'URL', placeholder: 'https://…', hint: 'Give a URL, a reference, or both (at least one is required).' },
                   { name: 'reference', label: 'Reference', placeholder: 'Page, table, edition…' },
                 ],
                 onSubmit: async (body) => (await api.post('/sources', body)).data,
