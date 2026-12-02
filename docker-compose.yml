@@ -51,6 +51,18 @@
       retries: 10
     restart: unless-stopped
 
+  # Browser test console (static files, no build step). Open http://localhost:8090
+  web:
+    image: nginx:1.27-alpine
+    ports:
+      - "127.0.0.1:${WEB_PORT:-8090}:80"
+    volumes:
+      - ./frontend/public:/usr/share/nginx/html:ro
+      - ./frontend/nginx.conf:/etc/nginx/conf.d/default.conf:ro
+    depends_on:
+      - api
+    restart: unless-stopped
+
 volumes:
   postgres_data:
   api_node_modules:
