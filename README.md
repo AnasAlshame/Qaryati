@@ -54,6 +54,7 @@ docker compose up --build
 Compose starts PostgreSQL and the API, applies migrations and seeders (16 governorates, sample villages, roles), and reloads code on change.
 
 - API: `http://localhost:3000/api/v1`. Health: `/api/v1/health`. OpenAPI: `/api/v1/openapi.json`.
+- Browser test console: `http://localhost:8090`. It covers every module, roles, and the audit log; see [frontend/README.md](frontend/README.md).
 - Stop with `docker compose down`. Do **not** add `--volumes` unless you want to erase your local database.
 
 ### Create the first administrator
