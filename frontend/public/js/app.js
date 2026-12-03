@@ -68,6 +68,20 @@ panel.toggle.addEventListener('click', () => {
   panel.toggle.querySelector('.apipanel__hint').textContent = open ? 'Hide response' : 'Show response';
 });
 
+// The panel is visible on screen (demos, screenshots), so credentials are masked in
+// what it displays: passwords in request bodies and access tokens in responses.
+// The actual requests are not changed.
+const SECRET_KEY = /pass(word|wd)|token|secret|authorization/i;
+const redact = (value) => {
+  if (Array.isArray(value)) return value.map(redact);
+  if (value && typeof value === 'object') {
+    return Object.fromEntries(
+      Object.entries(value).map(([key, inner]) => [key, SECRET_KEY.test(key) ? '••••••••' : redact(inner)]),
+    );
+  }
+  return value;
+};
+
 onApiEvent((event) => {
   if (event.type === 'session') {
     renderAccount();
@@ -80,8 +94,8 @@ onApiEvent((event) => {
   panel.summary.textContent = `${event.method} ${event.url} → ${event.status || 'network error'} · ${Math.round(event.ms)} ms`;
   const lines = [`${event.method} ${event.url}`];
   if (event.requestId) lines.push(`X-Request-Id: ${event.requestId}`);
-  if (event.body !== undefined) lines.push('', 'Request body:', JSON.stringify(event.body, null, 2));
-  lines.push('', `Response ${event.status}:`, typeof event.payload === 'string' ? event.payload : JSON.stringify(event.payload, null, 2));
+  if (event.body !== undefined) lines.push('', 'Request body:', JSON.stringify(redact(event.body), null, 2));
+  lines.push('', `Response ${event.status}:`, typeof event.payload === 'string' ? event.payload : JSON.stringify(redact(event.payload), null, 2));
   panel.body.textContent = lines.join('\n');
 });
 

@@ -1,6 +1,6 @@
 import { api, canEdit, getGovernorates } from '../api.js';
 import { editorHint } from '../auth.js';
-import { add, auto, clear, debounce, errorBlock, fill, formModal, h, pager, selectInput, spinner, table, toast } from '../ui.js';
+import { add, auto, clear, debounce, errorBlock, fill, formModal, h, humanize, pager, selectInput, spinner, table, toast } from '../ui.js';
 
 export const loadAuthorities = async (governorateId) =>
   (await api.get('/local-authorities', { limit: 100, governorateId })).data;
@@ -20,7 +20,11 @@ export const villageFields = async () => {
       type: 'select',
       nullable: true,
       emptyLabel: 'None',
-      options: authorities.map((a) => ({ value: a.id, label: `${a.nameAr}${a.nameEn ? ` (${a.nameEn})` : ''} · ${a.authorityType}` })),
+      // Show each authority's governorate: the API only accepts one from the village's own governorate.
+      options: authorities.map((a) => ({
+        value: a.id,
+        label: `${a.nameAr}${a.nameEn ? ` (${a.nameEn})` : ''} · ${humanize(a.authorityType)} · ${governorates.find((g) => g.id === a.governorateId)?.nameEn ?? '—'}`,
+      })),
       hint: 'Must belong to the same governorate. Manage them under “Local authorities”.',
     },
     { name: 'nameOrigin', label: 'Meaning / origin of the name', type: 'textarea', nullable: true },
