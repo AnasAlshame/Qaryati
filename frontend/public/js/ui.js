@@ -87,7 +87,11 @@ export const errorBlock = (error) => {
       h(
         'ul',
         {},
-        details.map((d) => h('li', {}, `${String(d.path ?? '').replace(/^body\./, '')}: ${d.message}`)),
+        details.map((d) => {
+          // "body.title" → "title"; a whole-body rule (path "body") has no field name to show.
+          const field = String(d.path ?? '').replace(/^(body|query|params)\.?/, '');
+          return h('li', {}, field ? `${field}: ${d.message}` : d.message);
+        }),
       ),
     !details && error?.details && h('div', {}, h('code', {}, JSON.stringify(error.details))),
   );
@@ -96,10 +100,14 @@ export const errorBlock = (error) => {
 export const toastError = (error) => toast(`${error.code ?? 'Error'}: ${error.message}`, 'error');
 
 // ---------- modal ----------
-const modalEl = () => document.getElementById('modal');
-
+// Each modal gets its own <dialog>. A dialog's `close` event is dispatched
+// asynchronously, so reusing one element let the close event of a dialog that had
+// just been closed resolve the next dialog opened in it (e.g. "Use this result"
+// → "Save location" was treated as cancelled and the page did not refresh).
 export const openModal = ({ title, body, actions = [] }) => {
-  const modal = modalEl();
+  const modal = h('dialog', { class: 'modal' });
+  document.body.append(modal);
+  modal.addEventListener('close', () => setTimeout(() => modal.remove(), 0), { once: true });
   const close = () => modal.close();
   fill(
     modal,

@@ -104,6 +104,9 @@ export const renderVillage = async (view, id, tab) => {
     content,
   );
 
+  // On narrow screens the tab bar scrolls; keep the selected tab visible.
+  view.querySelector('.tabs a.active')?.scrollIntoView({ block: 'nearest', inline: 'center' });
+
   const hint = editorHint('change this village');
   if (hint && active !== 'audit') add(content, hint);
   const renderers = { identity, geography, population, history, heritage, economy, audit };
