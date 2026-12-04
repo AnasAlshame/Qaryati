@@ -38,6 +38,19 @@ export class ConflictError extends AppError {
   }
 }
 
+// Codes and messages match Person 5's authentication middleware.
+export class UnauthorizedError extends AppError {
+  constructor(message = 'Authentication required', code = 'UNAUTHORIZED') {
+    super(message, 401, code);
+  }
+}
+
+export class ForbiddenError extends AppError {
+  constructor(message = 'Insufficient permissions', code = 'FORBIDDEN') {
+    super(message, 403, code);
+  }
+}
+
 export class RequestValidationError extends AppError {
   constructor(message = 'Request validation failed', details?: unknown) {
     super(message, 400, 'VALIDATION_ERROR', details);

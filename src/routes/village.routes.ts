@@ -1,6 +1,7 @@
 import { Router } from 'express';
 import * as villageController from '../controllers/village.controller';
 import * as villageNameController from '../controllers/village-name.controller';
+import { requireAdmin, requireEditor } from '../middleware/access-policy';
 import { validateRequest } from '../middleware/validate-request';
 import { asyncHandler } from '../utils/async-handler';
 import {
@@ -18,7 +19,11 @@ export const villageRouter = Router();
 
 villageRouter
   .route('/')
-  .post(validateRequest(createVillageSchema), asyncHandler(villageController.createVillage))
+  .post(
+    requireEditor,
+    validateRequest(createVillageSchema),
+    asyncHandler(villageController.createVillage),
+  )
   .get(validateRequest(listVillagesSchema), asyncHandler(villageController.listVillages));
 
 villageRouter
@@ -28,6 +33,7 @@ villageRouter
     asyncHandler(villageNameController.listVillageNames),
   )
   .post(
+    requireEditor,
     validateRequest(createVillageNameSchema),
     asyncHandler(villageNameController.createVillageName),
   );
@@ -35,10 +41,12 @@ villageRouter
 villageRouter
   .route('/:id/names/:nameId')
   .patch(
+    requireEditor,
     validateRequest(updateVillageNameSchema),
     asyncHandler(villageNameController.updateVillageName),
   )
   .delete(
+    requireEditor,
     validateRequest(villageNameIdSchema),
     asyncHandler(villageNameController.deleteVillageName),
   );
@@ -46,5 +54,14 @@ villageRouter
 villageRouter
   .route('/:id')
   .get(validateRequest(villageIdSchema), asyncHandler(villageController.getVillage))
-  .patch(validateRequest(updateVillageSchema), asyncHandler(villageController.updateVillage))
-  .delete(validateRequest(villageIdSchema), asyncHandler(villageController.deleteVillage));
+  .patch(
+    requireEditor,
+    validateRequest(updateVillageSchema),
+    asyncHandler(villageController.updateVillage),
+  )
+  // Deleting a village cascades to every module's records for it, so only ADMIN may do it.
+  .delete(
+    requireAdmin,
+    validateRequest(villageIdSchema),
+    asyncHandler(villageController.deleteVillage),
+  );

@@ -8,6 +8,7 @@ export interface CreateVillageInput {
   currentNameEn?: string;
   nameOrigin?: string | null;
   governorateId: string;
+  localAuthorityId?: string | null;
 }
 
 export interface UpdateVillageInput {
@@ -15,6 +16,7 @@ export interface UpdateVillageInput {
   currentNameEn?: string | null;
   nameOrigin?: string | null;
   governorateId?: string;
+  localAuthorityId?: string | null;
 }
 
 export interface ListVillagesInput {
@@ -22,6 +24,7 @@ export interface ListVillagesInput {
   limit: number;
   search?: string;
   governorateId?: string;
+  localAuthorityId?: string;
   sort: 'name' | 'createdAt' | 'updatedAt';
   order: 'asc' | 'desc';
 }
