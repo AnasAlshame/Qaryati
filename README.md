@@ -22,6 +22,7 @@ Advanced Software Engineering — Fall 2026 (Dr. Amjad AbuHassan).
 | Authentication, roles, permission matrix, token/password policy, CORS | [docs/SECURITY_ACCESS_CONTROL.md](docs/SECURITY_ACCESS_CONTROL.md) |
 | Who may create/edit/verify/remove each information type; conflicting, incomplete and unverified data | [docs/DATA_GOVERNANCE.md](docs/DATA_GOVERNANCE.md) |
 | Performance tests and measured results | [docs/PERFORMANCE.md](docs/PERFORMANCE.md) |
+| Web-sourced sample data for 15 villages (unverified) and how to load it | [docs/VILLAGE_SAMPLE_DATA.md](docs/VILLAGE_SAMPLE_DATA.md) |
 | Architecture Decision Records | [docs/ADR.md](docs/ADR.md) and [docs/adr/](docs/adr/) |
 | Module guides | [Village Core](docs/VILLAGE_CORE_DOCUMENTATION.md) · [Geography & External API](docs/geography-external-api.md) · [Population & Sources](docs/population-api.md) · [History, Heritage, Landmarks & Audit](docs/history-heritage-landmarks.md) |
 | Final release verification | [docs/FINAL_RELEASE_VERIFICATION.md](docs/FINAL_RELEASE_VERIFICATION.md) |
