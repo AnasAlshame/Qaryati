@@ -65,7 +65,7 @@ export const renderVillage = async (view, id, tab) => {
         h(
           'div',
           {},
-          h('div', { class: 'ar-name', dir: 'auto' }, village.currentNameAr),
+          h('h1', { class: 'ar-name', dir: 'auto' }, village.currentNameAr),
           h('div', { class: 'muted' }, village.currentNameEn ?? 'No English name'),
           h(
             'div',
@@ -212,7 +212,7 @@ const geography = async (root, village) => {
       title: 'Save location',
       fields: geographyFields,
       initial,
-      intro: 'PUT replaces the whole location record.',
+      intro: 'Saving replaces the whole location record, so keep every field you want to retain.',
       onSubmit: async (body) => (await api.put(`/geography/${village.id}`, body)).data,
     });
     if (saved) {

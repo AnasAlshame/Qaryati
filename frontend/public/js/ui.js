@@ -107,7 +107,12 @@ export const toastError = (error) => toast(`${error.code ?? 'Error'}: ${error.me
 export const openModal = ({ title, body, actions = [] }) => {
   const modal = h('dialog', { class: 'modal' });
   document.body.append(modal);
-  modal.addEventListener('close', () => setTimeout(() => modal.remove(), 0), { once: true });
+  const onNavigate = () => modal.close();
+  window.addEventListener('hashchange', onNavigate);
+  modal.addEventListener('close', () => {
+    window.removeEventListener('hashchange', onNavigate);
+    setTimeout(() => modal.remove(), 0);
+  }, { once: true });
   const close = () => modal.close();
   fill(
     modal,
@@ -228,6 +233,19 @@ export const formModal = ({ title, fields, initial = {}, mode = 'create', submit
     });
     form.addEventListener('submit', async (event) => {
       event.preventDefault();
+      clear(errorSlot);
+      form.querySelectorAll('.field-error').forEach((n) => n.remove());
+      form.querySelectorAll('[aria-invalid]').forEach((n) => n.removeAttribute('aria-invalid'));
+      const missing = controls.filter(({ field, read }) => field.required && !field.readOnly && field.type !== 'checkbox' && field.type !== 'custom' && read() === undefined);
+      if (missing.length) {
+        for (const { wrap } of missing) {
+          wrap.querySelector('input,select,textarea')?.setAttribute('aria-invalid', 'true');
+          wrap.append(h('span', { class: 'hint field-error', role: 'alert' }, 'This field is required.'));
+        }
+        errorSlot.append(h('div', { class: 'form-error', role: 'alert' }, `Fill in the required field${missing.length > 1 ? 's' : ''}: ${missing.map((m) => m.field.label).join(', ')}.`));
+        missing[0].wrap.querySelector('input,select,textarea')?.focus();
+        return;
+      }
       const body = {};
       for (const { field, read } of controls) {
         if (field.readOnly) continue;
@@ -239,8 +257,11 @@ export const formModal = ({ title, fields, initial = {}, mode = 'create', submit
         if (mode === 'update' && !field.alwaysSend && JSON.stringify(value) === JSON.stringify(initial[field.name])) continue;
         body[field.name] = value;
       }
+      if (mode === 'update' && Object.keys(body).length === 0) {
+        errorSlot.append(h('div', { class: 'form-error', role: 'status' }, 'Nothing has changed yet. Edit a field, or press Cancel.'));
+        return;
+      }
       submitBtn.disabled = true;
-      clear(errorSlot);
       try {
         const result = await onSubmit(body);
         finished = true;
@@ -325,7 +346,7 @@ export const table = ({ columns, rows, onRowClick, actions, emptyText = 'Nothing
     h(
       'table',
       {},
-      h('thead', {}, h('tr', {}, columns.map((c) => h('th', {}, c.label)), actions ? h('th', {}, '') : null)),
+      h('thead', {}, h('tr', {}, columns.map((c) => h('th', {}, c.label)), actions ? h('th', {}, h('span', { class: 'visually-hidden' }, 'Actions')) : null)),
       h(
         'tbody',
         {},
@@ -371,4 +392,15 @@ export const debounce = (fn, ms = 300) => {
     clearTimeout(timer);
     timer = setTimeout(() => fn(...args), ms);
   };
+};
+
+// Gives every <label> that sits next to a control (without a "for") a real association.
+let labelSeq = 0;
+export const linkLabels = (root = document) => {
+  root.querySelectorAll('.field > label:not([for])').forEach((label) => {
+    const control = label.parentElement.querySelector('input,select,textarea');
+    if (!control) return;
+    if (!control.id) control.id = `auto-${++labelSeq}`;
+    label.setAttribute('for', control.id);
+  });
 };

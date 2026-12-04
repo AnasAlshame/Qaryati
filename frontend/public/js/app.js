@@ -1,4 +1,5 @@
 import { currentUser, logout, onApiEvent } from './api.js';
+import { linkLabels } from './ui.js';
 import { openAuth } from './auth.js';
 import { renderAdmin } from './pages/admin.js';
 import { renderHome } from './pages/home.js';
@@ -101,3 +102,5 @@ onApiEvent((event) => {
 
 renderAccount();
 route();
+
+new MutationObserver(() => linkLabels()).observe(document.body, { childList: true, subtree: true });

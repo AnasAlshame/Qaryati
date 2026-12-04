@@ -15,7 +15,7 @@ export const openAuth = (mode = 'login') => {
     'form',
     { class: 'stack' },
     isLogin
-      ? h('p', { class: 'muted' }, 'Use the administrator created with ', h('code', {}, 'npm run admin:bootstrap:dev'), ', or any account you registered.')
+      ? h('p', { class: 'muted' }, 'Sign in with your account. New accounts start as VIEWER; an administrator can promote them.')
       : h('p', { class: 'muted' }, 'New accounts are always VIEWER (read-only). An ADMIN can promote them to EDITOR from the Admin page.'),
     errorSlot,
     h('div', { class: 'field' }, h('label', {}, 'Email'), email),
