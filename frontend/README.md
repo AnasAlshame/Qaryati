@@ -51,7 +51,7 @@ In the browser, click **Sign in** and use that email and password. Tokens last
 | # | What to do | What it shows |
 |---|---|---|
 | 1 | **Villages**: search `عين` or `Sebastia`, filter by governorate, sort, change "Per page" | Identity, multilingual names, filtering, sorting, pagination |
-| 2 | Open a village → **Add demo data** | Fills every module through the API (values are labelled as illustrative) |
+| 2 | Open a village | Each tab shows one module; editors can add and edit records. Sample data: `npm run data:villages` (see docs/VILLAGE_SAMPLE_DATA.md) |
 | 3 | **Identity & names**: Edit; add an alternative or historical name | Structured identity, name types, local authority |
 | 4 | **Geography** → **Find coordinates (external API)** → pick a result → Save | Nominatim integration (timeout, retry, throttling, cache) and human verification |
 | 5 | **Population**: chart, add or edit a record, pick a source | Population as yearly records with provenance |
@@ -75,7 +75,6 @@ Machine-readable API contract: http://localhost:8090/api/v1/openapi.json
   Content-Security-Policy (`script-src 'self'`, no inline scripts or styles).
 - The UI hides actions the current role cannot perform. The backend still enforces every
   permission, so the UI is a convenience, not a security boundary.
-- Demo data never sets a village location automatically. Geocoder results must be checked
   by a person (for example, `دير ياسين` also matches a street in Gaza).
 
 ## 5. Stop

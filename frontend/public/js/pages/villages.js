@@ -1,6 +1,6 @@
 import { api, canEdit, getGovernorates } from '../api.js';
 import { editorHint } from '../auth.js';
-import { add, auto, clear, debounce, errorBlock, fill, formModal, h, humanize, pager, selectInput, spinner, table, toast } from '../ui.js';
+import { add, badge, clear, debounce, errorBlock, fill, formModal, h, humanize, pager, selectInput, spinner, toast } from '../ui.js';
 
 export const loadAuthorities = async (governorateId) =>
   (await api.get('/local-authorities', { limit: 100, governorateId })).data;
@@ -32,7 +32,9 @@ export const villageFields = async () => {
 };
 
 export const renderVillages = async (view) => {
-  const state = { page: 1, limit: 10, search: '', governorateId: '', localAuthorityId: '', sort: 'name', order: 'asc' };
+  const initialSearch = sessionStorage.getItem('qaryati.search') ?? '';
+  sessionStorage.removeItem('qaryati.search');
+  const state = { page: 1, limit: 12, search: initialSearch, governorateId: '', localAuthorityId: '', sort: 'name', order: 'asc' };
   const results = h('div');
   const governorates = await getGovernorates().catch(() => []);
   const authoritySelect = selectInput([{ value: '', label: 'All' }], '', {
@@ -60,20 +62,26 @@ export const renderVillages = async (view) => {
         order: state.order,
       });
       fill(results, 
-        table({
-          rows: data,
-          emptyText: 'No villages match these filters.',
-          onRowClick: (v) => {
-            window.location.hash = `#/villages/${v.id}`;
-          },
-          columns: [
-            { label: 'Arabic name', render: (v) => auto(v.currentNameAr, 'ar') },
-            { label: 'English name', render: (v) => v.currentNameEn ?? '—' },
-            { label: 'Governorate', render: (v) => v.governorate?.nameEn ?? '—' },
-            { label: 'Local authority', render: (v) => auto(v.localAuthority?.nameAr ?? '—') },
-            { label: 'Other names', render: (v) => String((v.names ?? []).filter((n) => n.type !== 'CURRENT').length) },
-          ],
-        }),
+        data.length
+          ? h(
+              'div',
+              { class: 'vcards' },
+              data.map((village) =>
+                h(
+                  'a',
+                  { class: 'vcard', href: `#/villages/${village.id}` },
+                  h('span', { class: 'vcard__ar', dir: 'auto' }, village.currentNameAr),
+                  h('span', { class: 'vcard__en' }, village.currentNameEn ?? ''),
+                  h(
+                    'span',
+                    { class: 'vcard__meta' },
+                    badge(village.governorate?.nameEn ?? '—'),
+                    village.localAuthority ? badge(village.localAuthority.nameAr) : null,
+                  ),
+                ),
+              ),
+            )
+          : h('p', { class: 'empty' }, 'No villages match. Clear the search or choose another governorate.'),
         pager(pagination, (page) => update({ page }, false)),
       );
     } catch (error) {
@@ -93,7 +101,7 @@ export const renderVillages = async (view) => {
     h(
       'div',
       { class: 'page-head' },
-      h('div', {}, h('h1', {}, 'Villages'), h('p', { class: 'muted' }, 'Search matches current, alternative, historical and transliterated names in Arabic or English.')),
+      h('div', {}, h('h1', {}, 'Villages'), h('p', { class: 'muted' }, 'Search finds current, alternative and historical names, in Arabic or English.')),
       canEdit()
         ? h(
             'button',
@@ -122,7 +130,7 @@ export const renderVillages = async (view) => {
       h(
         'div',
         { class: 'filters' },
-        field('Search', h('input', { type: 'search', placeholder: 'e.g. دير or Sebastia', dir: 'auto', oninput: debounce((e) => update({ search: e.target.value.trim() })) })),
+        field('Search', h('input', { type: 'search', value: state.search, placeholder: 'e.g. دير or Sebastia', dir: 'auto', oninput: debounce((e) => update({ search: e.target.value.trim() })) })),
         field(
           'Governorate',
           selectInput([{ value: '', label: 'All' }, ...governorates.map((g) => ({ value: g.id, label: g.nameEn }))], '', {
@@ -134,6 +142,14 @@ export const renderVillages = async (view) => {
             },
           }),
         ),
+      ),
+      h(
+        'details',
+        { class: 'more' },
+        h('summary', {}, 'More filters and sorting'),
+        h(
+          'div',
+          { class: 'filters' },
         field('Local authority', authoritySelect),
         field(
           'Sort by',
@@ -148,7 +164,8 @@ export const renderVillages = async (view) => {
           ),
         ),
         field('Order', selectInput([{ value: 'asc', label: 'Ascending' }, { value: 'desc', label: 'Descending' }], state.order, { onchange: (e) => update({ order: e.target.value }) })),
-        field('Per page', selectInput(['5', '10', '20', '50'].map((v) => ({ value: v, label: v })), String(state.limit), { onchange: (e) => update({ limit: Number(e.target.value) }) })),
+        field('Per page', selectInput(['12', '24', '48'].map((v) => ({ value: v, label: v })), String(state.limit), { onchange: (e) => update({ limit: Number(e.target.value) }) })),
+        ),
       ),
       results,
     ),

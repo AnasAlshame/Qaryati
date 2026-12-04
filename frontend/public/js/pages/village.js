@@ -1,7 +1,6 @@
 import { api, canEdit, isAdmin } from '../api.js';
 import { editorHint } from '../auth.js';
 import { crudCard } from '../crud.js';
-import { addDemoData } from '../demo.js';
 import {
   add,
   auto,
@@ -66,7 +65,7 @@ export const renderVillage = async (view, id, tab) => {
         h(
           'div',
           {},
-          h('div', { class: 'ar-name', dir: 'rtl' }, village.currentNameAr),
+          h('div', { class: 'ar-name', dir: 'auto' }, village.currentNameAr),
           h('div', { class: 'muted' }, village.currentNameEn ?? 'No English name'),
           h(
             'div',
@@ -75,23 +74,6 @@ export const renderVillage = async (view, id, tab) => {
             village.localAuthority ? badge(`${village.localAuthority.nameAr} · ${humanize(village.localAuthority.authorityType)}`) : badge('No local authority'),
           ),
         ),
-        canEdit()
-          ? h(
-              'div',
-              { class: 'btn-row' },
-              h(
-                'button',
-                {
-                  class: 'btn',
-                  onclick: async () => {
-                    const done = await addDemoData(village);
-                    if (done) renderVillageAgain(view, id, active);
-                  },
-                },
-                'Add demo data',
-              ),
-            )
-          : null,
       ),
     ),
     h(
